@@ -33,3 +33,6 @@ Minute history begins 2022; 1–15 minute requests limited to one month per call
 
 ## Operational limits
 Browser-driven refresh creates timely five-minute forecasts. No unattended scheduler is configured: closing every tab stops forecast generation. Missed intervals are never backfilled as early live forecasts. WebSockets reconnect with backoff; REST fallback is labelled by exchange timestamps. No guaranteed static outbound IP. Index volume/depth/OI/VWAP unavailable unless meaningfully supplied. Multi-timeframe context uses complete candles. Connected exchange status is authoritative; clock-only status is unverified. Raw tick retention is bounded; immutable forecasts and results retained.
+
+## Live-data repairs
+The login-success URL is not a data verification. Index lookup now validates the instrument via the official authenticated search API so blocked instrument-file downloads cannot prevent quotes. File downloads fall back to filtered official search results. Browser SSE bridges the upstream Upstox V3 WebSocket through the local router. Binary buffers from other worker runtime contexts are supported. An opt-in live smoke check verifies three increasing exchange timestamps and imported intraday candles.

@@ -50,7 +50,7 @@ Unit tests cover validation, aggregation, pattern fixtures, temporal leakage, fi
 ## Architecture
 
 - `lib/market.ts`: pure price-action analysis, indicators, regimes, historical analogue model, walk-forward metrics, paper exits.
-- `lib/broker.ts`, `lib/crypto.ts`, `lib/protobuf.ts`, `lib/stream.ts`: OAuth exchange, encrypted secrets/tokens, official master verification, V3 REST and WebSocket bridge.
+- `lib/broker.ts`, `lib/crypto.ts`, `lib/protobuf.ts`, `lib/stream.ts`: OAuth exchange, encrypted secrets/tokens, official instrument-search verification with instrument-file fallback, V3 REST and a server-side WebSocket feed bridged to browser SSE.
 - `lib/service.ts`, `lib/store.ts`: orchestration, persistence and source separation.
 - `app/api/[...path]/route.ts`: authenticated API, same-origin mutation checks, history import, risk controls, reports.
 - `db/schema.ts`, `drizzle/`: 18 logical tables, indexes and append-only forecast/result triggers.
@@ -64,6 +64,10 @@ Completed-candle features describe normalized body, wicks, moving-average distan
 Upper-first, lower-first and neither are exclusive. Both-touched is an overlapping event. Historical minute paths are volatility-scaled consistently with the forecast. A minute that first hits both levels remains ambiguous. Daily/15m/30m contexts use only fully aggregated candles. Index volume is not invented; unavailable volume prevents VWAP.
 
 The book-based strategies include pin-bar trend/confluence/level variants; engulfing trend, 8/21 SMA, Fibonacci, trendline, zones and range variants; inside-bar compression, confirmed breakouts and false breakouts; range boundaries, Fibonacci and reaction zones. Supplementary candlestick recognizers are shown separately. Numeric detection thresholds are explicit engineering choices requiring independent validation. The book prefers higher timeframes; five-minute use is experimental.
+
+## Live-data checks
+
+After authorizing an actual local Upstox session, set `RUN_LIVE_SMOKE=1` and run `node tests/live-smoke.mjs`. This opt-in, local-only check reads three successive fresh provider ticks and verifies actual intraday candles. It does not place orders or print tokens. The browser uses SSE so streaming works through the local Vite router; the backend connects to the official Upstox V3 WebSocket. Binary packets from different runtime contexts are normalized before decoding.
 
 ## Limits and verification
 

@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { getChatGPTUser } from '../../chatgpt-auth';
-import { brokerConfig,connectionStatus,saveApp,exchange,api,indexInstrument,master,brokerCandles } from '../../../lib/broker';
+import { brokerConfig,connectionStatus,saveApp,exchange,api,indexInstrument,master,searchInstruments,brokerCandles } from '../../../lib/broker';
 import {authorizationUrl,validOAuthState} from '../../../lib/oauth';
+import {openEventStream} from '../../../lib/stream';
 import { record,records,put,remove,saveCandles,audit,db,updateTrade } from '../../../lib/store';
 import { snapshot,dataset,refresh,saveValidation,settleTrades,type Mode,type SavedForecast } from '../../../lib/service';
 import { validateCandles,walkForward,aggregate,analyze,evaluate,defaultRisk,day,MINUTE,FIVE,demoCandles,type Risk,type Trade } from '../../../lib/market';
@@ -16,6 +17,7 @@ async function handle(req:Request){let owner='';try{
   if(Number(req.headers.get('content-length')||0)>12_000_000)return json({error:'Import exceeds 12 MB.'},413);
   if(path==='snapshot'){await put('users',owner,owner,{id:owner,displayName:user.displayName});return json(await snapshot(owner,mode));}
   if(path==='broker/status')return json(await connectionStatus(owner));
+  if(path==='stream/events'&&req.method==='GET')return await openEventStream(owner,req);
   if(path==='broker/connect'){
     const config=await brokerConfig(owner);if(!config)return redirect('/connect?setup=required');
     if(new URL(config.redirect).origin!==url.origin)return redirect(`${new URL(config.redirect).origin}/connect?notice=origin`);
@@ -30,7 +32,7 @@ async function handle(req:Request){let owner='';try{
   }
   if(path==='broker/disconnect'&&req.method==='POST'){await remove('broker_connections',owner,owner);await remove('market_ticks',owner,`${owner}:quote`);return json({disconnected:true});}
   if(path==='broker/app'&&req.method==='POST'){const body=z.object({clientId:z.string().trim().min(5).max(200),clientSecret:z.string().trim().min(8).max(500)}).parse(await req.json());await saveApp(owner,body.clientId,body.clientSecret);return json({configured:true});}
-  if(path==='instruments')return json((await master(owner)).filter(x=>(x.name+' '+x.trading_symbol).toLowerCase().includes((url.searchParams.get('q')||'nifty').toLowerCase())).slice(0,120));
+  if(path==='instruments')return json(await searchInstruments(owner,url.searchParams.get('q')||'NIFTY'));
   if(path==='portfolio')return json(await Promise.allSettled([api(owner,'/v2/portfolio/short-term-positions'),api(owner,'/v2/order/retrieve-all')]).then(x=>x.map(r=>r.status==='fulfilled'?r.value:{unavailable:true})));
   if(path==='refresh'&&req.method==='POST')return json(await refresh(owner));
   if(path==='history'&&req.method==='POST'){
