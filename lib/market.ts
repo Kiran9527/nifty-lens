@@ -77,7 +77,7 @@ export function analyze(cs:Candle[]) {
   const pts=trend==='Bullish'?sw.lows:sw.highs;let trendline:number|null=null;if(pts.length>=2){const [p,q]=pts.slice(-2);trendline=q.p+(q.p-p.p)/(q.i-p.i)*(Math.min(120,cs.length)-1-q.i);if(near(trendline))confluence.push('Confirmed swing trendline');}
   const atBoundary=c.close-rl<a*.7||rh-c.close<a*.7;
   const strategies=['Pin bar','Engulfing bar','Inside bar','Inside false breakout','Fibonacci','Moving average','Support / resistance','Supply / demand','Sideways boundary'].map(name=>{
-    const found=ps.find(p=>p.name===name),context=confluence.length>=2&&(!side||atBoundary),valid=!!found&&found.bias!=='Neutral'&&context&&(found.bias===trend||side||name==='Inside false breakout');
+    const found=ps.find(p=>name==='Inside bar'?(p.name==='Inside bar'||p.name==='Inside breakout'):p.name===name),context=confluence.length>=2&&(!side||atBoundary),valid=!!found&&found.bias!=='Neutral'&&context&&(found.bias===trend||side||name==='Inside false breakout');
     let result=found?.bias||'None',reason=found?.reason||'No matching formation in the latest completed candle.';
     if(name==='Fibonacci'){result=fib.some(f=>near(f.price))?(trend==='Bearish'?'Resistance':'Support'):'None';reason='Confirmed recent swing retracements; confluence only.';}
     if(name==='Moving average'){result=trend;reason='8/21/50 alignment and confirmed structure; 200 SMA is broader context.';}

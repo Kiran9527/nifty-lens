@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import type { Candle } from './market';
+import type { Trade } from './market';
 const tables=new Set(['users','broker_connections','instruments','market_ticks','indicator_values','support_resistance_zones','detected_patterns','strategy_signals','market_regimes','candle_predictions','actual_candle_results','prediction_metrics','paper_trades','trade_history','risk_settings','notifications','system_logs']);
 export function db(){if(!env.DB)throw new Error('Database binding is unavailable.');return env.DB;}
 export async function records<T>(table:string,owner:string,limit=2000):Promise<T[]>{if(!tables.has(table))throw new Error('Invalid table');const r=await db().prepare(`SELECT payload FROM ${table} WHERE owner=? ORDER BY created_at DESC LIMIT ?`).bind(owner,limit).all<{payload:string}>();return r.results.map(x=>JSON.parse(x.payload) as T);}
@@ -13,3 +14,4 @@ export async function saveCandles(owner:string,instrument:string,source:string,c
 export async function loadCandles(owner:string,source:string,instrument:string,limit=15000):Promise<Candle[]>{const r=await db().prepare('SELECT time,open,high,low,close,volume,complete FROM candles WHERE owner=? AND source=? AND instrument=? AND interval=1 ORDER BY time DESC LIMIT ?').bind(owner,source,instrument,limit).all<Candle>();return r.results.reverse().map(c=>({...c,complete:!!c.complete}));}
 export async function audit(owner:string,event:string,detail:unknown){await put('system_logs',owner,crypto.randomUUID(),{event,detail,time:Date.now()});await db().prepare('DELETE FROM system_logs WHERE owner=? AND created_at<?').bind(owner,Date.now()-30*86400000).run();}
 export async function notify(owner:string,key:string,title:string,detail:string){await put('notifications',owner,`${owner}:${key}`,{id:key,title,detail,time:Date.now(),read:false},'',true);}
+export async function updateTrade(owner:string,before:Trade,after:Trade){const r=await db().prepare('UPDATE paper_trades SET payload=?,created_at=? WHERE owner=? AND id=? AND payload=?').bind(JSON.stringify(after),Date.now(),owner,before.id,JSON.stringify(before)).run();return !!r.meta.changes;}
