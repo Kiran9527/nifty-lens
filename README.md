@@ -1,0 +1,80 @@
+﻿# Nifty Lens
+
+Private NIFTY 50 price-action research terminal with a React/Vinext interface, Cloudflare Worker API and persistent D1 database.
+
+## Open the app
+
+The deployment URL is recorded in `.openai/hosting.json` via its Site project ID. In the app:
+
+1. Open **Settings**. Register the displayed callback URL in your personal Upstox developer app.
+2. Enter your Upstox API key and secret in the secure developer-app form. Secrets are encrypted on the backend with AES-GCM. Alternatively, use runtime environment values.
+3. Click **Authorize Upstox** and complete sign-in on Upstox. Never paste access tokens into the browser console or local storage.
+4. Fetch historical one-minute candles (up to 90 days per action, in API-compliant 28-day chunks).
+5. Run **Backtest lab → Run validation**. Results are measured from up to 400 chronological out-of-sample forecasts; the first 100 withhold probabilities.
+6. Keep the terminal open for server-side streaming and candle refresh. Timely new forecasts are persisted at five-minute boundaries. Missing intervals are never backfilled as early live forecasts.
+7. Use **Paper desk** to select a verified NIFTY derivative and simulate execution with its own prices. Configure risk limits first.
+
+**Explore without credentials:** select **Synthetic demo**. Indicators and forecasts are computed from a deterministic synthetic dataset, never presented as live data. Run validation, create paper positions and advance the replay five minutes at a time. Historical and demo records remain separated. Existing forecasts retain their original probabilities after a new validation run; the next forecast uses the new validation state.
+
+## Local development
+
+Requires Node 22.13 or newer.
+
+```powershell
+npm ci
+npm run build
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_milky_king_cobra.sql
+npm run dev
+```
+
+Visit the printed localhost URL. Use the local Sign in with ChatGPT link; the starter emulates a local test account. Hosted authentication is owned by Sites. Apply the initial local migration once, not on every start.
+
+Local broker setup uses an untracked `.dev.vars` file:
+
+```text
+TOKEN_ENCRYPTION_KEY=<32 cryptographically random bytes in base64>
+UPSTOX_REDIRECT_URI=https://your-registered-origin/api/broker/callback
+```
+
+Optional `UPSTOX_CLIENT_ID` and `UPSTOX_CLIENT_SECRET` runtime values take precedence over per-user encrypted developer-app configuration. Never commit actual values. On the hosted private Site, encryption and redirect values have already been configured.
+
+```powershell
+npm test
+npm run typecheck
+npm run test:smoke
+```
+
+Unit tests cover validation, aggregation, pattern fixtures, temporal leakage, first-touch ambiguity, cost-aware paper exits, encryption/tamper rejection and protobuf decoding. Smoke tests require the local dev server; they create **local demo test records**, run chronological validation, simulate a position and verify auth/CSRF/order locks. They refuse non-local origins. Validation has a one-minute cooldown.
+
+## Architecture
+
+- `lib/market.ts`: pure price-action analysis, indicators, regimes, historical analogue model, walk-forward metrics, paper exits.
+- `lib/broker.ts`, `lib/crypto.ts`, `lib/protobuf.ts`, `lib/stream.ts`: OAuth exchange, encrypted secrets/tokens, official master verification, V3 REST and WebSocket bridge.
+- `lib/service.ts`, `lib/store.ts`: orchestration, persistence and source separation.
+- `app/api/[...path]/route.ts`: authenticated API, same-origin mutation checks, history import, risk controls, reports.
+- `db/schema.ts`, `drizzle/`: 18 logical tables, indexes and append-only forecast/result triggers.
+- `app/page.tsx`, `components/candle-chart.tsx`: responsive dark terminal and interactive SVG chart.
+- `docs/IMPLEMENTATION.md`: phased plan, model contract, source references and operational limits.
+
+## Forecast methodology
+
+Completed-candle features describe normalized body, wicks, moving-average distance, momentum, time of day and primary patterns. Only earlier finished outcomes enter the analogue population. Median volatility-scaled excursions estimate high/low; empirical 10th/90th percentiles give descriptive intervals. Empirical frequencies show sample counts and Wilson intervals. This is a research baseline, not a proven predictive edge. Evaluation compares it with an unconditional historical baseline.
+
+Upper-first, lower-first and neither are exclusive. Both-touched is an overlapping event. Historical minute paths are volatility-scaled consistently with the forecast. A minute that first hits both levels remains ambiguous. Daily/15m/30m contexts use only fully aggregated candles. Index volume is not invented; unavailable volume prevents VWAP.
+
+The book-based strategies include pin-bar trend/confluence/level variants; engulfing trend, 8/21 SMA, Fibonacci, trendline, zones and range variants; inside-bar compression, confirmed breakouts and false breakouts; range boundaries, Fibonacci and reaction zones. Supplementary candlestick recognizers are shown separately. Numeric detection thresholds are explicit engineering choices requiring independent validation. The book prefers higher timeframes; five-minute use is experimental.
+
+## Limits and verification
+
+- No live connection or live model performance can be verified until the owner supplies Upstox app credentials and authorizes the account.
+- Live execution is disabled, with a server-side 403 guard. Static outbound IP, account permissions and applicable exchange/algo requirements are not verified for this host.
+- This is personal research, not an unapproved multi-user market-data redistribution service. The Site stays private.
+- Refresh is driven by an open terminal; no unattended scheduler or guaranteed 24/7 collection is configured.
+- Fresh boundary forecasts require the latest completed five-minute window, a quote no older than five seconds, and verified normal exchange status. Stale conditions show WAIT.
+- Quote timestamps determine LIVE/DELAYED labels. Historical imports are labelled unverified provenance. Synthetic data and its measured results remain DEMO.
+- Raw tick storage is limited to the latest quote. Logs retain 30 days. Candle reads use the latest 15,000 minute bars; immutable forecast/result history is retained.
+- Paper risk checks reserve open-position risk and costs atomically. Paper fills are simulations. Ambiguous minute exits choose stop first; gaps can exceed planned risk. Stop/target references use the selected derivative, with ATR/2R fallback when a swing/zone is unavailable.
+- CSV reports include costs and net realized P&L for daily/weekly windows ending at the latest recorded trade date. Forecast accuracy and paper returns are separate.
+- Build/typechecking, unit tests and local API smoke tests are verified. Browser visual QA was blocked by unavailable browser integration and the desktop URL-detection safeguard.
+
+No ±5-point accuracy claim or profitable-trading claim is made. Predictions are estimates and can fail.
