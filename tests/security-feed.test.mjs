@@ -18,3 +18,5 @@ test('feed accepts ArrayBuffers from the worker runtime and binary views with of
   assert.deepEqual([...await feedBytes(new Blob([new Uint8Array([8,1])]))],[8,1]);
   assert.equal(await feedBytes('untrusted text'),null);
 });
+
+test('V3 full index feed retains provider minute OHLC and packet timestamps for the forming candle',()=>{const ts=1793347200000,ltpc=concat(num(1,24500.25),vi(16),vi(ts)),ohlc=concat(bytes(1,Buffer.from('I1')),num(2,24500),num(3,24505),num(4,24498),num(5,24500.25),vi(56),vi(ts-ts%60000)),marketOHLC=bytes(1,ohlc),index=concat(bytes(1,ltpc),bytes(2,marketOHLC)),feed=bytes(2,bytes(2,index)),entry=concat(bytes(1,Buffer.from('NSE_INDEX|Nifty 50')),bytes(2,feed)),root=concat(bytes(2,entry),vi(24),vi(ts+20)),r=decodeFeed(root);assert.equal(r.ticks[0].packetTime,ts+20);assert.equal(r.ticks[0].candles.length,1);assert.equal(r.ticks[0].candles[0].interval,'I1');assert.equal(r.ticks[0].candles[0].high,24505);assert.equal(r.ticks[0].candles[0].complete,false);});

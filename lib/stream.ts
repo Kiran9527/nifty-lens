@@ -1,6 +1,7 @@
 import {api,indexInstrument,validateTick} from './broker';
 import {decodeFeed,feedBytes} from './protobuf';
-import {put,record,audit,db} from './store';
+import {put,record,audit,db,saveLatestQuote} from './store';
+import {newerQuote,type LiveQuote} from './live-candles';
 import {refresh} from './service';
 import {FIVE,bucket} from './market';
 async function upstreamSocket(owner:string){
@@ -15,19 +16,19 @@ async function upstreamSocket(owner:string){
 // transport remains the official Upstox V3 binary WebSocket; no token leaves the server.
 export async function openEventStream(owner:string,request:Request){
   const leaseId=crypto.randomUUID(),leaseKey=`${owner}:feed-lease`,now=Date.now();
-  const claim=await db().prepare("INSERT INTO market_ticks (id,owner,instrument,created_at,payload) VALUES (?,?,'',?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created_at=excluded.created_at WHERE market_ticks.owner=excluded.owner AND json_extract(market_ticks.payload,'$.expires')<?").bind(leaseKey,owner,now,JSON.stringify({leaseId,expires:now+65000}),now).run();
+  const claim=await db().prepare("INSERT INTO market_ticks (id,owner,instrument,created_at,payload) VALUES (?,?,'',?,?) ON CONFLICT(id) DO UPDATE SET payload=json_patch(market_ticks.payload,excluded.payload),created_at=excluded.created_at WHERE market_ticks.owner=excluded.owner AND json_extract(market_ticks.payload,'$.expires')<?").bind(leaseKey,owner,now,JSON.stringify({leaseId,expires:now+65000}),now).run();
   const ownsFeed=!!claim.meta.changes;
   const release=()=>db().prepare("DELETE FROM market_ticks WHERE id=? AND owner=? AND json_extract(payload,'$.leaseId')=?").bind(leaseKey,owner,leaseId).run().catch(()=>{});
   let socket:WebSocket|undefined,instrument='';
   if(ownsFeed){try{const upstream=await upstreamSocket(owner);socket=upstream.socket;instrument=upstream.instrument;}catch(e){await release();throw e;}}
-  let closed=false,controller:ReadableStreamDefaultController<Uint8Array>,heartbeat:ReturnType<typeof setInterval>,lifetime:ReturnType<typeof setTimeout>,lastTime=0,lastPersist=0,polling=false;
+  let closed=false,controller:ReadableStreamDefaultController<Uint8Array>,heartbeat:ReturnType<typeof setInterval>,lifetime:ReturnType<typeof setTimeout>,lastTime=0,lastQuote:LiveQuote|null=null,polling=false;
   const encoder=new TextEncoder();
   const stop=()=>{if(closed)return;closed=true;clearInterval(heartbeat);clearTimeout(lifetime);try{socket?.close(1000,'Terminal disconnected');}catch{}if(ownsFeed)void release();try{controller.close();}catch{}};
   const send=(data:unknown)=>{if(closed)return;try{controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));}catch{stop();}};
-  const relayStoredQuote=async()=>{if(polling||closed)return;polling=true;try{const q=await record<any>('market_ticks',owner,`${owner}:quote`);if(q&&typeof q.price==='number'&&q.time>lastTime){lastTime=q.time;send({type:'tick',...q,source:Date.now()-q.time<5000?'LIVE':'DELAYED'});}}catch{}finally{polling=false;}};
-  const stream=new ReadableStream<Uint8Array>({start(c){controller=c;send({type:'connected',transport:ownsFeed?'Upstox WebSocket':'Shared Upstox feed'});if(!ownsFeed)void relayStoredQuote();heartbeat=setInterval(()=>{if(closed)return;if(!ownsFeed)void relayStoredQuote();else try{controller.enqueue(encoder.encode(': heartbeat\n\n'));}catch{stop();}},ownsFeed?15000:1000);lifetime=setTimeout(stop,ownsFeed?60000:10000);},cancel(){stop();}});
+  const relayStoredQuote=async()=>{if(polling||closed)return;polling=true;try{const q=await record<any>('market_ticks',owner,`${owner}:quote`);if(q&&typeof q.price==='number'&&newerQuote(q,lastQuote)){lastQuote=q;lastTime=q.time;send({type:'tick',...q,transport:'Shared Upstox feed',source:Date.now()-q.time<5000?'LIVE':'DELAYED'});}}catch{}finally{polling=false;}};
+  const stream=new ReadableStream<Uint8Array>({start(c){controller=c;send({type:'connected',transport:ownsFeed?'Upstox WebSocket':'Shared Upstox feed'});if(!ownsFeed)void relayStoredQuote();heartbeat=setInterval(()=>{if(closed)return;if(!ownsFeed)void relayStoredQuote();else try{controller.enqueue(encoder.encode(': heartbeat\n\n'));}catch{stop();}},ownsFeed?15000:250);lifetime=setTimeout(stop,ownsFeed?60000:10000);},cancel(){stop();}});
   request.signal.addEventListener('abort',stop,{once:true});if(request.signal.aborted)stop();
-  socket?.addEventListener('message',async event=>{try{const bytes=await feedBytes(event.data);if(!bytes)return;const feed=decodeFeed(bytes);for(const tick of feed.ticks){if(tick.instrument!==instrument||!validateTick(tick)||tick.time<=lastTime)continue;lastTime=tick.time;send({type:'tick',...tick,receivedAt:Date.now(),source:Date.now()-tick.time<5000?'LIVE':'DELAYED'});if(Date.now()-lastPersist>2000){lastPersist=Date.now();void (async()=>{const old=await record<any>('market_ticks',owner,`${owner}:quote`);if(!old||tick.time>=old.time)await put('market_ticks',owner,`${owner}:quote`,{...tick,marketStatus:old?.marketStatus||'Streaming · status unverified',receivedAt:Date.now()});})().catch(()=>{});}}}catch{send({type:'error',message:'Invalid feed packet discarded.'});}});
+  socket?.addEventListener('message',async event=>{const receivedAt=Date.now();try{const bytes=await feedBytes(event.data);if(!bytes)return;const feed=decodeFeed(bytes);for(const tick of feed.ticks){if(tick.instrument!==instrument||!validateTick(tick)||!newerQuote(tick,lastQuote))continue;lastQuote=tick;lastTime=tick.time;send({type:'tick',...tick,transport:'Upstox WebSocket',receivedAt,source:Date.now()-tick.time<5000?'LIVE':'DELAYED'});void saveLatestQuote(owner,{...tick,receivedAt}).catch(()=>{});}}catch{send({type:'error',message:'Invalid feed packet discarded.'});}});
   socket?.addEventListener('close',stop);socket?.addEventListener('error',stop);
   return new Response(stream,{headers:{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'}});
 }

@@ -1,5 +1,5 @@
 import { aggregate,analyze,forecast,buildSamples,evaluate,metrics,decision,demoCandles,defaultRisk,tradeExit,day,FIVE,MINUTE,bucket,session,type Candle,type Forecast,type Outcome,type Risk,type Trade } from './market';
-import { db,record,records,put,loadCandles,saveCandles,notify,audit,updateTrade } from './store';
+import { db,record,records,put,loadCandles,saveCandles,notify,audit,updateTrade,saveLatestQuote } from './store';
 import { api,brokerCandles,indexInstrument,connectionStatus } from './broker';
 export type Mode='demo'|'real';
 export type SavedForecast=Forecast&{source:string;regime:string;strategy:string;decision:ReturnType<typeof decision>;kind:string;};
@@ -23,7 +23,7 @@ export async function refresh(owner:string){
   const incoming=brokerCandles(intraday.value.candles);await saveCandles(owner,inst.instrument_key,'real',incoming);
   await put('indicator_values',owner,`${owner}:dataset`,{instrument:inst.instrument_key,label:inst.name,provider:'Upstox'});
   const q=Object.values(quotes.value)[0] as any;if(!q||typeof q.last_price!=='number')throw new Error('Quote has no valid last price.');const timestamp=Number(q.last_trade_time)||Date.parse(q.timestamp);if(!Number.isFinite(timestamp)||timestamp>Date.now()+10000)throw new Error('Quote timestamp unavailable or invalid.');
-  const old=await record<any>('market_ticks',owner,`${owner}:quote`);if(!old||timestamp>=old.time)await put('market_ticks',owner,`${owner}:quote`,{price:q.last_price,time:timestamp,receivedAt:Date.now(),previousClose:q.prev_close_price||q.ohlc?.close||null,depth:q.depth||null,volume:q.volume>0?q.volume:null,oi:q.oi>0?q.oi:null,marketStatus:status.status==='fulfilled'?status.value.status||status.value:'Unknown'});
+  const packetTime=Date.parse(q.timestamp);await saveLatestQuote(owner,{price:q.last_price,time:timestamp,packetTime:Number.isFinite(packetTime)?packetTime:undefined,receivedAt:Date.now(),previousClose:q.prev_close_price||q.ohlc?.close||null,depth:q.depth||null,volume:q.volume>0?q.volume:null,oi:q.oi>0?q.oi:null,marketStatus:status.status==='fulfilled'?status.value.status||status.value:'Unknown'});
   const minutes=await loadCandles(owner,'real',inst.instrument_key),cs=aggregate(minutes,5),target=bucket(Date.now(),5),last=cs.at(-1),storedVal=await record<any>('prediction_metrics',owner,`${owner}:real:validation`),val=storedVal?.instrument===inst.instrument_key?storedVal:null,all=(await records<SavedForecast>('candle_predictions',owner,500)).filter(f=>f.source==='real'&&f.kind==='Early forecast');
   for(const f of all){const actual=cs.find(c=>c.time===f.target);if(actual)await put('actual_candle_results',owner,f.id,evaluate(f,actual,minutes.filter(m=>m.time>=f.target&&m.time<f.target+FIVE)),'',true);}
   if(session(Date.now())&&last?.time===target-FIVE&&Date.now()-target<10000&&Date.now()-timestamp<5000&&status.status==='fulfilled'&&String(status.value.status).toLowerCase().includes('normal')){

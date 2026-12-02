@@ -54,7 +54,8 @@ Unit tests cover validation, aggregation, pattern fixtures, temporal leakage, fi
 - `lib/service.ts`, `lib/store.ts`: orchestration, persistence and source separation.
 - `app/api/[...path]/route.ts`: authenticated API, same-origin mutation checks, history import, risk controls, reports.
 - `db/schema.ts`, `drizzle/`: 18 logical tables, indexes and append-only forecast/result triggers.
-- `app/page.tsx`, `app/connect/page.tsx`, `components/candle-chart.tsx`: terminal, dedicated Upstox login/setup page and interactive SVG chart.
+- `app/page.tsx`, `app/connect/page.tsx`, `components/candle-chart.tsx`: terminal, Upstox login/setup and interactive SVG chart.
+- `lib/live-candles.ts`, `components/quote-freshness.tsx`: display-only forming candles, provider minute-OHLC seeding, millisecond timing and protection against stale snapshot rollback.
 - `docs/IMPLEMENTATION.md`: phased plan, model contract, source references and operational limits.
 
 ## Forecast methodology
@@ -83,3 +84,8 @@ After authorizing an actual local Upstox session, set `RUN_LIVE_SMOKE=1` and run
 - Build/typechecking, unit tests and local API smoke tests are verified. Browser visual QA was blocked by unavailable browser integration and the desktop URL-detection safeguard.
 
 No ±5-point accuracy claim or profitable-trading claim is made. Predictions are estimates and can fail.
+
+## Current candle and timing
+The chart labels each interval by start and end time in Asia/Kolkata. During the regular index session it includes the forming candle, seeded with official minute OHLC when available and updated on every received quote. Missing earlier observations are labelled partial. Observed candles never enter the closed-candle forecasting inputs. Slower REST responses cannot overwrite newer quotes, including quotes sharing a trade timestamp but carrying newer provider packet timestamps.
+
+Exchange, server and browser times are shown with millisecond precision. Quote age updates every 100 ms; actual prices update when messages arrive. Display precision does not guarantee sub-millisecond delivery. Negative clock-based delays are labelled clock offset. Closed-session status is shown explicitly; after-hours quotes update the price marker without fabricating regular-session candles. Secondary tabs poll the shared quote every 250 ms; the upstream-owning connection forwards messages directly.
