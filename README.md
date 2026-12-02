@@ -6,9 +6,9 @@ Private NIFTY 50 price-action research terminal with a React/Vinext interface, C
 
 The deployment URL is recorded in `.openai/hosting.json` via its Site project ID. In the app:
 
-1. Open **Settings**. Register the displayed callback URL in your personal Upstox developer app.
-2. Enter your Upstox API key and secret in the secure developer-app form. Secrets are encrypted on the backend with AES-GCM. Alternatively, use runtime environment values.
-3. Click **Authorize Upstox** and complete sign-in on Upstox. Never paste access tokens into the browser console or local storage.
+1. Click **Log in to Upstox** or open `/connect`. Register the displayed callback URL in your personal Upstox developer app.
+2. Enter your Upstox API key and secret in the connection page. **Save securely & continue to Upstox login** encrypts them on the backend and opens official OAuth. Alternatively, use runtime environment values.
+3. Complete phone-number sign-in and the requested OTP/PIN prompts on Upstox. The terminal requests market data immediately after authorization. The LIVE label requires a fresh exchange quote. Never paste access tokens into the browser console or local storage.
 4. Fetch historical one-minute candles (up to 90 days per action, in API-compliant 28-day chunks).
 5. Run **Backtest lab → Run validation**. Results are measured from up to 400 chronological out-of-sample forecasts; the first 100 withhold probabilities.
 6. Keep the terminal open for server-side streaming and candle refresh. Timely new forecasts are persisted at five-minute boundaries. Missing intervals are never backfilled as early live forecasts.
@@ -42,6 +42,7 @@ Optional `UPSTOX_CLIENT_ID` and `UPSTOX_CLIENT_SECRET` runtime values take prece
 npm test
 npm run typecheck
 npm run test:smoke
+node tests/connect-smoke.mjs
 ```
 
 Unit tests cover validation, aggregation, pattern fixtures, temporal leakage, first-touch ambiguity, cost-aware paper exits, encryption/tamper rejection and protobuf decoding. Smoke tests require the local dev server; they create **local demo test records**, run chronological validation, simulate a position and verify auth/CSRF/order locks. They refuse non-local origins. Validation has a one-minute cooldown.
@@ -53,7 +54,7 @@ Unit tests cover validation, aggregation, pattern fixtures, temporal leakage, fi
 - `lib/service.ts`, `lib/store.ts`: orchestration, persistence and source separation.
 - `app/api/[...path]/route.ts`: authenticated API, same-origin mutation checks, history import, risk controls, reports.
 - `db/schema.ts`, `drizzle/`: 18 logical tables, indexes and append-only forecast/result triggers.
-- `app/page.tsx`, `components/candle-chart.tsx`: responsive dark terminal and interactive SVG chart.
+- `app/page.tsx`, `app/connect/page.tsx`, `components/candle-chart.tsx`: terminal, dedicated Upstox login/setup page and interactive SVG chart.
 - `docs/IMPLEMENTATION.md`: phased plan, model contract, source references and operational limits.
 
 ## Forecast methodology

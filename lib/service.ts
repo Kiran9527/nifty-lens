@@ -1,11 +1,11 @@
 import { aggregate,analyze,forecast,buildSamples,evaluate,metrics,decision,demoCandles,defaultRisk,tradeExit,day,FIVE,MINUTE,bucket,session,type Candle,type Forecast,type Outcome,type Risk,type Trade } from './market';
 import { db,record,records,put,loadCandles,saveCandles,notify,audit,updateTrade } from './store';
-import { api,brokerCandles,indexInstrument,isConfigured,type Connection } from './broker';
+import { api,brokerCandles,indexInstrument,connectionStatus } from './broker';
 export type Mode='demo'|'real';
 export type SavedForecast=Forecast&{source:string;regime:string;strategy:string;decision:ReturnType<typeof decision>;kind:string;};
 export async function dataset(owner:string,mode:Mode){if(mode==='demo'){const all=demoCandles(),cursor=await record<{index:number}>('indicator_values',owner,`${owner}:demo-cursor`);return {minutes:all.slice(0,cursor?.index||all.length-120),instrument:'DEMO:NIFTY50',label:'Synthetic NIFTY 50',source:'DEMO'};}const metadata=await record<{instrument:string;label:string;provider:string}>('indicator_values',owner,`${owner}:dataset`);return {minutes:metadata?await loadCandles(owner,'real',metadata.instrument):[],instrument:metadata?.instrument||'',label:metadata?.label||'NIFTY 50',source:metadata?.provider||'HISTORICAL'};}
 export async function snapshot(owner:string,mode:Mode){
-  const data=await dataset(owner,mode),cs=aggregate(data.minutes,5),analysis=analyze(cs),context=[15,30,1440].map(n=>({timeframe:n===1440?'1D':`${n}m`,...analyze(aggregate(data.minutes,n))})),connection=await record<Connection>('broker_connections',owner,owner),broker={configured:await isConfigured(owner),connected:!!connection&&connection.expires>Date.now(),expires:connection?.expires||null};
+  const data=await dataset(owner,mode),cs=aggregate(data.minutes,5),analysis=analyze(cs),context=[15,30,1440].map(n=>({timeframe:n===1440?'1D':`${n}m`,...analyze(aggregate(data.minutes,n))})),broker=await connectionStatus(owner);
   const storedValidation=await record<any>('prediction_metrics',owner,`${owner}:${mode}:validation`),validation=storedValidation?.instrument===data.instrument?storedValidation:null,all=await records<SavedForecast>('candle_predictions',owner,1000),history=all.filter(f=>f.source===mode).sort((a,b)=>b.target-a.target),results=await records<Outcome>('actual_candle_results',owner,1200),resultMap=new Map(results.map(x=>[x.id,x]));
   const quote=mode==='real'?await record<any>('market_ticks',owner,`${owner}:quote`):null,last=cs.at(-1),fresh=mode==='real'&&quote&&Date.now()-quote.time<10000,source=mode==='demo'?'DEMO':fresh?'LIVE':quote?'DELAYED':'HISTORICAL';
   const liveForecast=history.find(f=>f.kind==='Early forecast'&&f.target===bucket(Date.now(),5)),f=liveForecast||null;

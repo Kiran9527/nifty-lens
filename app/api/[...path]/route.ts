@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { getChatGPTUser } from '../../chatgpt-auth';
-import { brokerConfig,saveApp,exchange,api,indexInstrument,master,brokerCandles,BROKER } from '../../../lib/broker';
+import { brokerConfig,connectionStatus,saveApp,exchange,api,indexInstrument,master,brokerCandles } from '../../../lib/broker';
+import {authorizationUrl,validOAuthState} from '../../../lib/oauth';
 import { record,records,put,remove,saveCandles,audit,db,updateTrade } from '../../../lib/store';
 import { snapshot,dataset,refresh,saveValidation,settleTrades,type Mode,type SavedForecast } from '../../../lib/service';
 import { validateCandles,walkForward,aggregate,analyze,evaluate,defaultRisk,day,MINUTE,FIVE,demoCandles,type Risk,type Trade } from '../../../lib/market';
@@ -9,20 +10,23 @@ export const dynamic='force-dynamic';
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const riskSchema=z.object({maxRisk:z.number().min(1).max(1000000),maxDailyLoss:z.number().min(1).max(10000000),maxTrades:z.number().int().min(1).max(100),quantity:z.number().int().min(1).max(10000),spread:z.number().min(0).max(100),slippage:z.number().min(0).max(100),feePerSide:z.number().min(0).max(1000),taxBps:z.number().min(0).max(100),stopMethod:z.enum(['ATR','Swing']),targetMethod:z.enum(['2R','Zone']),notify:z.boolean(),probabilityThreshold:z.number().min(.5).max(1)});
 async function handle(req:Request){let owner='';try{
-  const user=await getChatGPTUser();if(!user)return json({error:'Sign in with ChatGPT to use the terminal.',signin:'/signin-with-chatgpt?return_to=/'},401);owner=user.userId;
   const url=new URL(req.url),path=url.pathname.slice(5),mode:Mode=url.searchParams.get('mode')==='demo'?'demo':'real';
+  const user=await getChatGPTUser();if(!user){if(path==='broker/connect'||path==='broker/callback')return redirect('/signin-with-chatgpt?return_to=/connect');return json({error:'Sign in with ChatGPT to use the terminal.',signin:'/signin-with-chatgpt?return_to=/connect'},401);}owner=user.userId;
   if(req.method!=='GET'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin requests required.'},403);
   if(Number(req.headers.get('content-length')||0)>12_000_000)return json({error:'Import exceeds 12 MB.'},413);
   if(path==='snapshot'){await put('users',owner,owner,{id:owner,displayName:user.displayName});return json(await snapshot(owner,mode));}
+  if(path==='broker/status')return json(await connectionStatus(owner));
   if(path==='broker/connect'){
-    const config=await brokerConfig(owner);if(!config)return json({error:'Save your Upstox developer app credentials in Settings before connecting.'},503);
+    const config=await brokerConfig(owner);if(!config)return redirect('/connect?setup=required');
+    if(new URL(config.redirect).origin!==url.origin)return redirect(`${new URL(config.redirect).origin}/connect?notice=origin`);
     const state=crypto.randomUUID()+crypto.randomUUID();await put('broker_connections',owner,`${owner}:oauth`,{state,expires:Date.now()+600000});
-    const target=new URL(`${BROKER}/v2/login/authorization/dialog`);target.search=new URLSearchParams({response_type:'code',client_id:config.clientId,redirect_uri:config.redirect,state}).toString();return new Response(null,{status:302,headers:{Location:target.toString(),'Set-Cookie':`upstox_state=${state}; HttpOnly; Secure; SameSite=Lax; Path=/api/broker/callback; Max-Age=600`,'Cache-Control':'no-store'}});
+    return new Response(null,{status:302,headers:{Location:authorizationUrl(config,state),'Set-Cookie':`upstox_state=${state}; HttpOnly; Secure; SameSite=Lax; Path=/api/broker/callback; Max-Age=600`,'Cache-Control':'no-store'}});
   }
   if(path==='broker/callback'){
+    if(url.searchParams.has('error'))return redirect('/connect?error=denied');
     const expected=await record<{state:string;expires:number}>('broker_connections',owner,`${owner}:oauth`),state=url.searchParams.get('state'),cookie=req.headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith('upstox_state='))?.slice(13);
-    if(!expected||expected.expires<Date.now()||state!==expected.state||cookie!==state||!url.searchParams.get('code'))return json({error:'Invalid or expired OAuth state. Restart connection.'},400);
-    const consumed=await db().prepare('DELETE FROM broker_connections WHERE owner=? AND id=? AND payload=? RETURNING id').bind(owner,`${owner}:oauth`,JSON.stringify(expected)).first();if(!consumed)return json({error:'OAuth state already consumed.'},400);await exchange(owner,url.searchParams.get('code')!);return new Response(null,{status:302,headers:{Location:'/?connected=1','Set-Cookie':'upstox_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/broker/callback; Max-Age=0','Referrer-Policy':'no-referrer'}});
+    if(!validOAuthState(expected,state,cookie)||!url.searchParams.get('code'))return redirect('/connect?error=state');
+    const consumed=await db().prepare('DELETE FROM broker_connections WHERE owner=? AND id=? AND payload=? RETURNING id').bind(owner,`${owner}:oauth`,JSON.stringify(expected)).first();if(!consumed)return redirect('/connect?error=state');await exchange(owner,url.searchParams.get('code')!);return new Response(null,{status:302,headers:{Location:'/?connected=1','Set-Cookie':'upstox_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/broker/callback; Max-Age=0','Referrer-Policy':'no-referrer'}});
   }
   if(path==='broker/disconnect'&&req.method==='POST'){await remove('broker_connections',owner,owner);await remove('market_ticks',owner,`${owner}:quote`);return json({disconnected:true});}
   if(path==='broker/app'&&req.method==='POST'){const body=z.object({clientId:z.string().trim().min(5).max(200),clientSecret:z.string().trim().min(8).max(500)}).parse(await req.json());await saveApp(owner,body.clientId,body.clientSecret);return json({configured:true});}
@@ -57,7 +61,8 @@ async function handle(req:Request){let owner='';try{
   if(path==='report'){const trades=(await records<Trade>('paper_trades',owner,1000)).filter(t=>t.source===mode),period=url.searchParams.get('period')==='weekly'?7:1,last=trades.reduce((m,t)=>Math.max(m,t.openedAt),0),filtered=trades.filter(t=>t.openedAt>=last-period*86400000);const csv=['id,instrument,side,quantity,entry,exit,status,net_pnl,costs,opened_at,reason',...filtered.map(t=>[t.id,t.instrument,t.side,t.quantity,t.entry,t.exit||'',t.status,t.pnl??'',t.costs??'',new Date(t.openedAt).toISOString(),t.reason||''].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(','))].join('\n');return new Response(csv,{headers:{'Content-Type':'text/csv','Content-Disposition':`attachment; filename="${mode}-${period===7?'weekly':'daily'}-paper-report.csv"`}});}
   if(path==='orders'&&req.method==='POST')return json({error:'Live execution disabled: account eligibility, static IP and algo compliance have not been verified.'},403);
   return json({error:'Endpoint not found.'},404);
-}catch(e){const message=e instanceof z.ZodError?'Invalid form values. Check all fields.':e instanceof Error?e.message:'Request failed.';if(owner)try{await audit(owner,'REQUEST_ERROR',{path:new URL(req.url).pathname,message});}catch{}return json({error:message},400);}}
+}catch(e){const message=e instanceof z.ZodError?'Invalid form values. Check all fields.':e instanceof Error?e.message:'Request failed.';if(owner)try{await audit(owner,'REQUEST_ERROR',{path:new URL(req.url).pathname,message});}catch{}if(new URL(req.url).pathname==='/api/broker/connect'||new URL(req.url).pathname==='/api/broker/callback')return redirect('/connect?error=exchange');return json({error:message},400);}}
 export const GET=handle;
 export const POST=handle;
 function roundRef(v:number){return Math.round(v*20)/20;}
+function redirect(location:string){return new Response(null,{status:302,headers:{Location:location,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});}

@@ -1,5 +1,5 @@
 import {build} from 'esbuild';
 import {spawnSync} from 'node:child_process';
-for(const name of ['market','crypto','protobuf'])await build({entryPoints:[`lib/${name}.ts`],bundle:true,platform:'node',format:'esm',outfile:`tmp/${name}.mjs`});
+for(const name of ['market','crypto','protobuf','oauth'])await build({entryPoints:[`lib/${name}.ts`],bundle:true,platform:'node',format:'esm',outfile:`tmp/${name}.mjs`});
 await build({entryPoints:['app/page.tsx'],bundle:true,platform:'node',format:'esm',external:['react','react/*','lucide-react'],outfile:'tmp/home.mjs'});
-const r=spawnSync(process.execPath,['--test','tests/market.test.mjs','tests/security-feed.test.mjs','tests/hydration.test.mjs'],{stdio:'inherit'});process.exitCode=r.status||0;
+const r=spawnSync(process.execPath,['--test','tests/market.test.mjs','tests/security-feed.test.mjs','tests/hydration.test.mjs','tests/oauth.test.mjs'],{stdio:'inherit'});process.exitCode=r.status||0;
