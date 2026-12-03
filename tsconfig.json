@@ -23,6 +23,9 @@
       }
     ],
     "paths": {
+      "@runtime-env": [
+        "./lib/vercel-env.ts"
+      ],
       "@/*": [
         "./*"
       ]
@@ -36,9 +39,9 @@
     "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
+    "**/*.mts",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    ".next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

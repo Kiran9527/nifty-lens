@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@runtime-env';
 import { getChatGPTUser } from '../../chatgpt-auth';
 import { brokerConfig,connectionStatus,saveApp,exchange,api,indexInstrument,selectedInstrument,selectInstrument,master,searchInstruments,brokerCandles } from '../../../lib/broker';
 import {authorizationUrl,validOAuthState} from '../../../lib/oauth';
@@ -8,11 +8,12 @@ import { snapshot,dataset,refresh,saveValidation,settleTrades,type Mode,type Sav
 import { validateCandles,walkForward,aggregate,analyze,evaluate,defaultRisk,day,MINUTE,FIVE,demoCandles,type Risk,type Trade } from '../../../lib/market';
 import { z } from 'zod';
 export const dynamic='force-dynamic';
+export const maxDuration=60;
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const riskSchema=z.object({maxRisk:z.number().min(1).max(1000000),maxDailyLoss:z.number().min(1).max(10000000),maxTrades:z.number().int().min(1).max(100),quantity:z.number().int().min(1).max(10000),spread:z.number().min(0).max(100),slippage:z.number().min(0).max(100),feePerSide:z.number().min(0).max(1000),taxBps:z.number().min(0).max(100),stopMethod:z.enum(['ATR','Swing']),targetMethod:z.enum(['2R','Zone']),notify:z.boolean(),probabilityThreshold:z.number().min(.5).max(1)});
 async function handle(req:Request){let owner='';try{
   const url=new URL(req.url),path=url.pathname.slice(5),mode:Mode=url.searchParams.get('mode')==='demo'?'demo':'real';
-  const user=await getChatGPTUser();if(!user){if(path==='broker/connect'||path==='broker/callback')return redirect('/signin-with-chatgpt?return_to=/connect');return json({error:'Sign in with ChatGPT to use the terminal.',signin:'/signin-with-chatgpt?return_to=/connect'},401);}owner=user.userId;
+  const user=await getChatGPTUser();if(!user){const signin=process.env.VERCEL||process.env.APP_SESSION_SECRET?'/login?return_to=/connect':'/signin-with-chatgpt?return_to=/connect';if(path==='broker/connect'||path==='broker/callback')return redirect(signin);return json({error:'Sign in to use the terminal.',signin},401);}owner=user.userId;
   if(req.method!=='GET'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin requests required.'},403);
   if(Number(req.headers.get('content-length')||0)>12_000_000)return json({error:'Import exceeds 12 MB.'},413);
   if(path==='snapshot'){await put('users',owner,owner,{id:owner,displayName:user.displayName});return json(await snapshot(owner,mode));}

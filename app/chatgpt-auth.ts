@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import {ownerFromCookie} from '../lib/owner-auth';
 
 export type ChatGPTUser = {
   userId: string;
@@ -20,6 +21,11 @@ const CALLBACK_PATH = "/callback";
 
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   const requestHeaders = await headers();
+  if(process.env.VERCEL||process.env.APP_SESSION_SECRET){
+    if(!process.env.APP_SESSION_SECRET)return null;
+    const userId=await ownerFromCookie(requestHeaders.get('cookie'));
+    return userId?{userId,displayName:'Owner',email:'owner@localhost',fullName:'Owner'}:null;
+  }
   const userId = requestHeaders.get(USER_ID_HEADER);
   const email = requestHeaders.get(USER_EMAIL_HEADER);
   if (!userId || !email) return null;

@@ -1,10 +1,10 @@
 ﻿# Nifty Lens
 
-Private NIFTY 50 price-action research terminal with a React/Vinext interface, Cloudflare Worker API and persistent D1 database.
+Private NIFTY 50 price-action research terminal. The same interface can run on Vercel with Next.js and Turso, or on the original Site with Vinext and Cloudflare D1.
 
 ## Open the app
 
-The deployment URL is recorded in `.openai/hosting.json` via its Site project ID. In the app:
+The original Site project ID is recorded in `.openai/hosting.json`. The Vercel deployment uses its own URL and owner password. In the app:
 
 1. Click **Log in to Upstox** or open `/connect`. Register the displayed callback URL in your personal Upstox developer app.
 2. Enter your Upstox API key and secret in the connection page. **Save securely & continue to Upstox login** encrypts them on the backend and opens official OAuth. Alternatively, use runtime environment values.
@@ -24,7 +24,25 @@ When connected data has fewer than 420 completed five-minute candles, refresh au
 
 **Expected after entry:** The forecast panel compares the buy watch level with the next candle's forecast high. This is a possible candle range, not a post-entry path: the high may occur before a buy trigger. Paper desk shows estimated net results at the selected target and stop after buying or selling, including configured spread, slippage, charges and quantity. Those scenarios assume fills at the entered levels; paper execution refreshes its quote and a stop gap can cause a worse exit.
 
-**Explore without credentials:** select **Synthetic demo**. Indicators and forecasts are computed from a deterministic synthetic dataset, never presented as live data. Run validation, create paper positions and advance the replay five minutes at a time. Historical and demo records remain separated. Existing forecasts retain their original probabilities after a new validation run; the next forecast uses the new validation state.
+**Explore without broker credentials:** sign in to the workspace, then select **Synthetic demo**. Indicators and forecasts are computed from a deterministic synthetic dataset, never presented as live data. Run validation, create paper positions and advance the replay five minutes at a time. Historical and demo records remain separated. Existing forecasts retain their original probabilities after a new validation run; the next forecast uses the new validation state.
+
+## Vercel deployment
+
+The Vercel project uses `npm run build` (`next build --webpack`). `vercel.json` selects Next.js and `.next` is the build output. Connect a Turso database through Vercel Marketplace and select its Starter plan. The integration supplies `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the Vercel project. A new database needs `npm run db:init:vercel` once with those two values available to the command.
+
+Configure these Vercel environment variables for Production and Preview:
+
+| Name | Purpose |
+| --- | --- |
+| `APP_PASSWORD_HASH` | `saltHex:hashHex`, with a 16-byte random salt and PBKDF2-SHA256, 210,000 iterations, 32-byte output. |
+| `APP_SESSION_SECRET` | At least 32 random bytes, base64 encoded; signs owner session cookies. |
+| `APP_OWNER_ID` | Stable owner ID; use the same value after redeploying. |
+| `TOKEN_ENCRYPTION_KEY` | 32 random bytes, base64 encoded; encrypts saved Upstox app secrets and OAuth tokens. Keep it stable. |
+| `UPSTOX_REDIRECT_URI` | Exact production callback, `https://<your-vercel-domain>/api/broker/callback`. Register it in the Upstox developer app. |
+
+The owner password is entered at `/login`; Upstox sign-in follows on `/connect`. No broker keys are needed to use the synthetic demo. Generate secrets outside the repository and never commit them. Vercel rejects unauthenticated API requests even if someone sends forged Site authentication headers. The original Site continues using its own authentication and D1 database. Its build command is `npm run build:sites`.
+
+The original Site's D1 tables were empty when this migration was prepared, so no historical records needed transfer. If records are later written there, export and import them before retiring that Site; encrypted broker tokens require special handling because their encryption key is host specific.
 
 ## Local development
 
@@ -32,12 +50,14 @@ Requires Node 22.13 or newer.
 
 ```powershell
 npm ci
-npm run build
+npm run build:sites
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_milky_king_cobra.sql
 npm run dev
 ```
 
 Visit the printed localhost URL. Use the local Sign in with ChatGPT link; the starter emulates a local test account. Hosted authentication is owned by Sites. Apply the initial local migration once, not on every start.
+
+To run the Vercel version locally, set `TURSO_DATABASE_URL=file:tmp/local-vercel.db` and the owner authentication variables in your local environment, run `npm run db:init:vercel`, then `npm run dev:vercel`. Browser cookies use `Secure`, so owner sign-in needs HTTPS when testing outside Vercel.
 
 Local broker setup uses an untracked `.dev.vars` file:
 
@@ -96,7 +116,7 @@ After authorizing an actual local Upstox session, set `RUN_LIVE_SMOKE=1` and run
 
 - No live connection or live model performance can be verified until the owner supplies Upstox app credentials and authorizes the account.
 - Live execution is disabled, with a server-side 403 guard. Static outbound IP, account permissions and applicable exchange/algo requirements are not verified for this host.
-- This is personal research, not an unapproved multi-user market-data redistribution service. The Site stays private.
+- This is personal research, not an unapproved multi-user market-data redistribution service. The original Site stays private; Vercel access requires the owner password.
 - Refresh is driven by an open terminal; no unattended scheduler or guaranteed 24/7 collection is configured.
 - Fresh boundary forecasts require the latest completed five-minute window, a quote no older than five seconds, and verified normal exchange status. Stale conditions show WAIT.
 - Quote timestamps determine LIVE/DELAYED labels. Historical imports are labelled unverified provenance. Synthetic data and its measured results remain DEMO.

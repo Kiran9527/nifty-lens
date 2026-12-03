@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@runtime-env';
 import type { Candle } from './market';
 import type { Trade } from './market';
 const tables=new Set(['users','broker_connections','instruments','market_ticks','indicator_values','support_resistance_zones','detected_patterns','strategy_signals','market_regimes','candle_predictions','actual_candle_results','prediction_metrics','paper_trades','trade_history','risk_settings','notifications','system_logs']);
