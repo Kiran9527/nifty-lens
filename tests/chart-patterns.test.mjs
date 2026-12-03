@@ -20,6 +20,7 @@ test('chart marks completed book-pattern occurrences and lists their names',()=>
   assert.match(html,/Patterns checked from the document \(16\)/);
   assert.match(html,/aria-label="Chart history"/);
   assert.match(html,/aria-label="Chart view"/);
+  assert.match(html,/>Shapes<\/button>/);
   assert.match(html,/aria-pressed="true">Patterns/);
   assert.doesNotMatch(html,/class="chart-structure-inspector"/);
 });
