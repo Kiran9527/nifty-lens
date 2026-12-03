@@ -47,6 +47,15 @@ export function confirmedSwings(cs:Candle[],intervalMinutes:number,w=2):SwingPoi
   }
   return out;
 }
+export function swingStructureState(swings:SwingPoint[],latestClose:number|null){
+  const high=[...swings].reverse().find(p=>p.kind==='HH'||p.kind==='LH'),low=[...swings].reverse().find(p=>p.kind==='HL'||p.kind==='LL');
+  const lastHigh=[...swings].reverse().find(p=>p.kind==='HH'||p.kind==='LH'||p.kind==='H'),lastLow=[...swings].reverse().find(p=>p.kind==='HL'||p.kind==='LL'||p.kind==='L');
+  if(latestClose!=null&&lastHigh&&latestClose>lastHigh.price)return 'Above last swing high · awaiting confirmation';
+  if(latestClose!=null&&lastLow&&latestClose<lastLow.price)return 'Below last swing low · awaiting confirmation';
+  if(high?.kind==='HH'&&low?.kind==='HL')return 'Uptrend (HH + HL)';
+  if(high?.kind==='LH'&&low?.kind==='LL')return 'Downtrend (LH + LL)';
+  return 'Mixed / forming';
+}
 export function chartWindowEnd(candles:Candle[],baseEnd:number,anchorTime:number|null){
   const limit=Math.max(0,Math.min(candles.length,baseEnd));
   if(anchorTime==null)return limit;

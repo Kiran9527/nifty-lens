@@ -21,5 +21,16 @@
 .chart-structure-inspector{border-top:1px solid #26333c;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#abc2ce;font-size:13px}
 .chart-structure-inspector strong{color:#d5e8ee;font-size:14px}
 .chart-structure-inspector small{color:#86a1ad;font-size:12px;flex-basis:100%}
+.chart-view-switch{display:flex;align-items:center;gap:4px;padding:3px;border:1px solid #38515c;border-radius:7px;background:#0b171d}
+.chart-view-switch button{border:0;border-radius:5px;background:none;color:#9eb8c5;padding:7px 12px;min-height:36px;font-size:14px}
+.chart-view-switch button.active{background:#23503d;color:#bdf3d7;font-weight:600}
+.chart-more{position:relative}
+.chart-more summary{list-style:none;cursor:pointer;border:1px solid #3a515d;border-radius:5px;padding:8px 12px;min-height:36px;color:#bfd4dd;font-size:14px}
+.chart-more summary::-webkit-details-marker{display:none}
+.chart-more[open]{flex-basis:100%;order:3}
+.chart-more[open] summary{display:inline-block}
+.chart-more .overlay-tools{margin-top:10px;padding:10px;border:1px solid #304751;border-radius:6px;background:#12232b}
+.chart-more .overlay-tools button{padding:6px 10px;border:1px solid #3a515d;border-radius:5px;color:#a8c0cb;min-height:34px;font-size:13px}
+.chart-more .overlay-tools button.on{background:#214536;border-color:#45745c;color:#c5efdb}
 @media(max-width:900px){.pattern-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.pattern-review-result{grid-template-columns:1fr}.pattern-catalog{grid-template-columns:1fr}.chart-history-slider span{width:100%;text-align:left}.chart-history-slider input[type=range]{order:2;flex-basis:100%}}
+@media(max-width:600px){.pattern-review-result{grid-template-columns:1fr}.pattern-catalog{grid-template-columns:1fr}.chart-history-slider span{width:100%;text-align:left}.chart-history-slider input[type=range]{order:2;flex-basis:100%}.chart-view-switch{order:2;flex-basis:100%;justify-content:space-between}.chart-view-switch button{flex:1;padding:7px 5px;font-size:13px}.chart-more{order:1}}
