@@ -22,6 +22,8 @@ When connected data has fewer than 420 completed five-minute candles, refresh au
 
 **Buy and sell entries:** The forecast panel shows two watch levels from the selected instrument's last completed five-minute high/low, each offset by a 10% ATR buffer rounded to ₹0.05 ticks. Live levels require a fresh quote and normal market status. They are possible breakout levels, not trade signals; the separate decision can still be WAIT. In Paper desk, **Calculate stop / target from saved methods** also shows simulated buy and sell entry prices for the selected instrument. These include configured spread and slippage, and paper execution recalculates from a fresh quote.
 
+**Expected after entry:** The forecast panel compares the buy watch level with the next candle's forecast high. This is a possible candle range, not a post-entry path: the high may occur before a buy trigger. Paper desk shows estimated net results at the selected target and stop after buying or selling, including configured spread, slippage, charges and quantity. Those scenarios assume fills at the entered levels; paper execution refreshes its quote and a stop gap can cause a worse exit.
+
 **Explore without credentials:** select **Synthetic demo**. Indicators and forecasts are computed from a deterministic synthetic dataset, never presented as live data. Run validation, create paper positions and advance the replay five minutes at a time. Historical and demo records remain separated. Existing forecasts retain their original probabilities after a new validation run; the next forecast uses the new validation state.
 
 ## Local development
