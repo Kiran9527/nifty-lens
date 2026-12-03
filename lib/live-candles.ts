@@ -40,8 +40,8 @@ export function chartCandles(minutes:Candle[],interval:number,quote:LiveQuote|nu
   return [...verified.values()].sort((a,b)=>a.time-b.time);
 }
 
-export function mergeQuoteSnapshot<T extends {mode:string;source:string;quote:LiveQuote|null;broker:{connected:boolean}}>(previous:T|null,incoming:T):T{
-  if(!previous||previous.mode!==incoming.mode||!previous.quote)return incoming;
+export function mergeQuoteSnapshot<T extends {mode:string;instrument?:string;source:string;quote:LiveQuote|null;broker:{connected:boolean}}>(previous:T|null,incoming:T):T{
+  if(!previous||previous.mode!==incoming.mode||previous.instrument!==incoming.instrument||!previous.quote)return incoming;
   if(!incoming.quote)return incoming.broker.connected?{...incoming,quote:previous.quote,source:previous.source}:incoming;
   if(!newerQuote(previous.quote,incoming.quote))return incoming;
   return {...incoming,quote:previous.quote,source:incoming.broker.connected?previous.source:'DELAYED'};

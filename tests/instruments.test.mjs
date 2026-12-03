@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeInstruments,findNiftyIndex} from '../tmp/instruments.mjs';
+import {normalizeInstruments,findNiftyIndex,selectableInstrument} from '../tmp/instruments.mjs';
 
 test('index lookup uses the official returned key and rejects similarly named instruments',()=>{
   const items=normalizeInstruments([{name:'Nifty 50',segment:'NSE_INDEX',instrument_type:'INDEX',instrument_key:'NSE_INDEX|provider-validated-key',trading_symbol:'NIFTY'},{name:'Nifty Next 50',segment:'NSE_INDEX',instrument_type:'INDEX',instrument_key:'NSE_INDEX|another-index'}]);
@@ -14,4 +14,16 @@ test('instrument response validation rejects malformed lists and normalizes deri
   const [item]=normalizeInstruments([{name:'NIFTY',segment:'NSE_FO',instrument_key:'NSE_FO|test',instrument_type:'FUT',expiry:'2026-12-31',lot_size:50}]);
   assert.equal(item.expiry,Date.parse('2026-12-31T15:30:00+05:30'));
   assert.equal(item.lot_size,50);
+});
+test('analysis selection accepts NSE equities and NIFTY 50 but rejects derivatives and other indexes',()=>{
+ const items=normalizeInstruments([
+  {name:'Reliance Industries Ltd',segment:'NSE_EQ',instrument_key:'NSE_EQ|INE002A01018',instrument_type:'EQ',trading_symbol:'RELIANCE'},
+  {name:'Nifty 50',segment:'NSE_INDEX',instrument_key:'NSE_INDEX|Nifty 50',instrument_type:'INDEX'},
+  {name:'Nifty Bank',segment:'NSE_INDEX',instrument_key:'NSE_INDEX|Nifty Bank',instrument_type:'INDEX'},
+  {name:'NIFTY',segment:'NSE_FO',instrument_key:'NSE_FO|123',instrument_type:'FUT'},
+ ]);
+ assert.equal(selectableInstrument(items,'NSE_EQ|INE002A01018')?.trading_symbol,'RELIANCE');
+ assert.equal(selectableInstrument(items,'NSE_INDEX|Nifty 50')?.name,'Nifty 50');
+ assert.equal(selectableInstrument(items,'NSE_INDEX|Nifty Bank'),undefined);
+ assert.equal(selectableInstrument(items,'NSE_FO|123'),undefined);
 });

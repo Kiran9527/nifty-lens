@@ -14,6 +14,8 @@ The deployment URL is recorded in `.openai/hosting.json` via its Site project ID
 6. Keep the terminal open for server-side streaming and candle refresh. Timely new forecasts are persisted at five-minute boundaries. Missing intervals are never backfilled as early live forecasts.
 7. Use **Paper desk** to select a verified NIFTY derivative and simulate execution with its own prices. Configure risk limits first.
 
+**Select an NSE stock:** In the analysis-instrument bar, search by company name or trading symbol, choose a verified NSE equity, and click **Select**. The chart, live quote, candle history, forecasts, and validation then use that stock. **NIFTY 50** switches back to the index. Historical candles, forecasts, and validation stay separated by instrument. In Paper desk, choose the selected stock to simulate a stock position using its own fresh quote and candles. Live order placement remains locked.
+
 **Explore without credentials:** select **Synthetic demo**. Indicators and forecasts are computed from a deterministic synthetic dataset, never presented as live data. Run validation, create paper positions and advance the replay five minutes at a time. Historical and demo records remain separated. Existing forecasts retain their original probabilities after a new validation run; the next forecast uses the new validation state.
 
 ## Local development

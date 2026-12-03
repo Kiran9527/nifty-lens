@@ -8,3 +8,4 @@ export function normalizeInstruments(raw:unknown):Instrument[]{
   });
 }
 export function findNiftyIndex(items:Instrument[]){const index=items.find(x=>x.segment==='NSE_INDEX'&&x.instrument_type==='INDEX'&&/^nifty 50$/i.test(x.name));if(!index)throw new Error('NIFTY 50 could not be verified in the official Upstox instrument response.');return index;}
+export function selectableInstrument(items:Instrument[],key:string){return items.find(x=>x.instrument_key===key&&x.instrument_key.startsWith(`${x.segment}|`)&&((x.segment==='NSE_EQ'&&x.instrument_type==='EQ')||(x.segment==='NSE_INDEX'&&x.instrument_type==='INDEX'&&/^nifty 50$/i.test(x.name))));}

@@ -32,6 +32,12 @@ test('slow REST snapshots retain a newer stream quote and preserve source separa
  assert.equal(mergeQuoteSnapshot(live,{...old,broker:{connected:false}}).source,'DELAYED');
  assert.equal(mergeQuoteSnapshot(live,{...old,mode:'demo',source:'DEMO'}).quote.price,110);
 });
+test('switching instruments discards the previous instrument quote',()=>{
+ const nifty={mode:'real',instrument:'NSE_INDEX|Nifty 50',source:'LIVE',quote:{price:25000,time:quote.time+2000},broker:{connected:true}};
+ const stock={mode:'real',instrument:'NSE_EQ|INE002A01018',source:'HISTORICAL',quote:null,broker:{connected:true}};
+ assert.deepEqual(mergeQuoteSnapshot(nifty,stock),stock);
+ assert.deepEqual(mergeQuoteSnapshot(nifty,{...stock,quote:{price:1200,time:quote.time}}).quote.price,1200);
+});
 
 test('after-hours quotes do not fabricate a regular-session candle',()=>{const after={price:113,time:Date.parse('2026-11-30T15:33:00+05:30')};const bars=chartCandles(history,5,after,[]);assert.deepEqual(bars,aggregate(history,5));assert(bars.every(c=>c.complete));});
 
