@@ -35,27 +35,45 @@ export function pivots(cs:Candle[],w=2) {
   const highs:{i:number;p:number}[]=[],lows:{i:number;p:number}[]=[];
   for(let i=w;i<cs.length-w;i++){const x=cs.slice(i-w,i+w+1);if(x.every(c=>c.high<=cs[i].high)&&x.some(c=>c.high<cs[i].high)) highs.push({i,p:cs[i].high});if(x.every(c=>c.low>=cs[i].low)&&x.some(c=>c.low>cs[i].low)) lows.push({i,p:cs[i].low});}return {highs,lows};
 }
-export function patterns(cs:Candle[]):Pattern[] {
-  if(cs.length<2)return []; const c=cs.at(-1)!,p=cs.at(-2)!,b=Math.abs(c.close-c.open),r=c.high-c.low,u=c.high-Math.max(c.open,c.close),l=Math.min(c.open,c.close)-c.low, bull=c.close>c.open, pb=Math.abs(p.close-p.open),out:Pattern[]=[];
+function singleCandlePatterns(c:Candle):Pattern[]{
+  const b=Math.abs(c.close-c.open),r=c.high-c.low,u=c.high-Math.max(c.open,c.close),l=Math.min(c.open,c.close)-c.low,out:Pattern[]=[];
   const add=(name:string,bias:Bias,primary:boolean,reason:string)=>out.push({name,bias,primary,reason});
   if(r<=0)return out;
-  if(l>=2*Math.max(b,r*.05)&&l>=r*.6&&c.close>=c.low+r*.65&&u<r*.25) add('Pin bar','Bullish',true,'Long lower wick rejects lower prices; close in upper third.');
-  if(u>=2*Math.max(b,r*.05)&&u>=r*.6&&c.close<=c.low+r*.35&&l<r*.25) add('Pin bar','Bearish',true,'Long upper wick rejects higher prices; close in lower third.');
+  if(l>=2*Math.max(b,r*.05)&&l>=r*.6&&c.close>=c.low+r*.65&&u<r*.25)add('Pin bar','Bullish',true,'Long lower wick rejects lower prices; close in upper third.');
+  if(u>=2*Math.max(b,r*.05)&&u>=r*.6&&c.close<=c.low+r*.35&&l<r*.25)add('Pin bar','Bearish',true,'Long upper wick rejects higher prices; close in lower third.');
+  if(b/r<=.1){add('Doji','Neutral',false,'Body ≤ 10% of full range.');if(u<=r*.1&&l>=r*.6)add('Dragonfly Doji','Bullish',false,'Open and close near the high with a long lower shadow.');if(l<=r*.1&&u>=r*.6)add('Gravestone Doji','Bearish',false,'Open and close near the low with a long upper shadow.');}
+  return out;
+}
+export function patterns(cs:Candle[]):Pattern[] {
+  if(!cs.length)return [];const c=cs.at(-1)!,b=Math.abs(c.close-c.open),r=c.high-c.low,u=c.high-Math.max(c.open,c.close),l=Math.min(c.open,c.close)-c.low,bull=c.close>c.open,out=singleCandlePatterns(c);
+  if(cs.length<2||r<=0)return out;const p=cs.at(-2)!,pb=Math.abs(p.close-p.open);
+  const add=(name:string,bias:Bias,primary:boolean,reason:string)=>out.push({name,bias,primary,reason});
   if(p.close<p.open&&bull&&c.open<=p.close&&c.close>=p.open&&b>pb) add('Engulfing bar','Bullish',true,'Real body engulfs the previous bearish real body.');
   if(p.close>p.open&&!bull&&c.open>=p.close&&c.close<=p.open&&b>pb) add('Engulfing bar','Bearish',true,'Real body engulfs the previous bullish real body.');
   if(c.high<=p.high&&c.low>=p.low) add('Inside bar','Neutral',true,'Full range contained by mother candle; no breakout confirmed.');
   if(cs.length>=3){const m=cs.at(-3)!;if(p.high<=m.high&&p.low>=m.low){if(c.close>m.high) add('Inside breakout','Bullish',true,'Close above mother high.');if(c.close<m.low) add('Inside breakout','Bearish',true,'Close below mother low.');if(c.high>m.high&&c.close<m.high&&c.close>m.low)add('Inside false breakout','Bearish',true,'Upper mother boundary swept; close back inside.');if(c.low<m.low&&c.close>m.low&&c.close<m.high)add('Inside false breakout','Bullish',true,'Lower mother boundary swept; close back inside.');}}
   const trend=cs.length>6?p.close-cs.at(-6)!.close:0;
-  if(b/r<=.1)add('Doji','Neutral',false,'Body ≤ 10% of full range.');
   if(l>=2*Math.max(b,r*.05)&&u<=r*.15)add(trend<0?'Hammer':'Hanging Man',trend<0?'Bullish':'Bearish',false,'Lower shadow with small body; preceding context determines name.');
   if(u>=2*Math.max(b,r*.05)&&l<=r*.15)add(trend>0?'Shooting Star':'Inverted Hammer',trend>0?'Bearish':'Bullish',false,'Upper shadow with small body, classified by preceding trend.');
   if(b/r>=.9)add('Marubozu',bull?'Bullish':'Bearish',false,'Body ≥ 90% of full range.');
-  if(Math.max(c.open,c.close)<Math.max(p.open,p.close)&&Math.min(c.open,c.close)>Math.min(p.open,p.close)&&bull!==(p.close>p.open))add(bull?'Bullish Harami':'Bearish Harami',bull?'Bullish':'Bearish',false,'Opposite real body contained inside preceding body.');
+  if(Math.max(c.open,c.close)<Math.max(p.open,p.close)&&Math.min(c.open,c.close)>Math.min(p.open,p.close)&&b<pb*.75&&p.close!==p.open)add(p.close<p.open?'Bullish Harami':'Bearish Harami',p.close<p.open?'Bullish':'Bearish',false,'Smaller real body contained inside the preceding larger body; body colors need not differ.');
   const tol=Math.max(.05,(atr(cs)||r)*.08);
   if(Math.abs(c.high-p.high)<=tol&&p.close>p.open&&!bull)add('Tweezer Top','Bearish',false,'Consecutive upper rejection at matching highs.');
   if(Math.abs(c.low-p.low)<=tol&&p.close<p.open&&bull)add('Tweezer Bottom','Bullish',false,'Consecutive lower rejection at matching lows.');
   if(cs.length>=3){const a=cs.at(-3)!;if(a.close<a.open&&pb<(a.open-a.close)*.35&&bull&&c.close>(a.open+a.close)/2)add('Morning Star','Bullish',false,'Three-body reversal through first body midpoint; no gap required.');if(a.close>a.open&&pb<(a.close-a.open)*.35&&!bull&&c.close<(a.open+a.close)/2)add('Evening Star','Bearish',false,'Three-body reversal through first body midpoint; no gap required.');const z=cs.slice(-3);if(z.every(x=>x.close>x.open&&(x.close-x.open)/(x.high-x.low)>.6)&&z[1].close>z[0].close&&z[2].close>z[1].close&&z.slice(1).every((x,i)=>x.open>=z[i].open&&x.open<=z[i].close))add('Three White Soldiers','Bullish',false,'Three advancing strong bodies opening within prior bodies.');if(z.every(x=>x.close<x.open&&(x.open-x.close)/(x.high-x.low)>.6)&&z[1].close<z[0].close&&z[2].close<z[1].close&&z.slice(1).every((x,i)=>x.open<=z[i].open&&x.open>=z[i].close))add('Three Black Crows','Bearish',false,'Three declining strong bodies opening within prior bodies.');}
   if(cs.length>=5){const a=cs.at(-5)!,mid=cs.slice(-4,-1);if(mid.every(x=>x.high<a.high&&x.low>a.low&&Math.abs(x.close-x.open)<Math.abs(a.close-a.open)*.6)){if(a.close>a.open&&bull&&c.close>a.high)add('Rising Three Methods','Bullish',false,'Contained three-candle pause followed by bullish range break.');if(a.close<a.open&&!bull&&c.close<a.low)add('Falling Three Methods','Bearish',false,'Contained three-candle pause followed by bearish range break.');}}
+  return out;
+}
+const bookPatternNames=new Set(['Pin bar','Engulfing bar','Inside bar','Inside breakout','Inside false breakout','Doji','Dragonfly Doji','Gravestone Doji','Morning Star','Evening Star','Hammer','Shooting Star','Bullish Harami','Bearish Harami','Tweezer Top','Tweezer Bottom']);
+export function bookPatternOccurrences(candles:Candle[],intervalMinutes:number){
+  const out:{time:number;patterns:Pattern[]}[]=[],history:Candle[]=[];
+  for(const c of candles){
+    if(!c.complete)continue;
+    if(intervalMinutes!==1440&&history.length&&c.time!==history.at(-1)!.time+intervalMinutes*MINUTE)history.length=0;
+    history.push(c);if(history.length>16)history.shift();
+    const found=patterns(history).filter(p=>bookPatternNames.has(p.name));
+    if(found.length)out.push({time:c.time,patterns:found});
+  }
   return out;
 }
 export function analyze(cs:Candle[]) {

@@ -2,4 +2,5 @@ import {build} from 'esbuild';
 import {spawnSync} from 'node:child_process';
 for(const name of ['market','crypto','protobuf','oauth','instruments','live-candles'])await build({entryPoints:[`lib/${name}.ts`],bundle:true,platform:'node',format:'esm',outfile:`tmp/${name}.mjs`});
 await build({entryPoints:['app/page.tsx'],bundle:true,platform:'node',format:'esm',external:['react','react/*','lucide-react'],outfile:'tmp/home.mjs'});
-const r=spawnSync(process.execPath,['--test','tests/market.test.mjs','tests/security-feed.test.mjs','tests/hydration.test.mjs','tests/oauth.test.mjs','tests/instruments.test.mjs','tests/live-candles.test.mjs'],{stdio:'inherit'});process.exitCode=r.status||0;
+await build({entryPoints:['components/candle-chart.tsx'],bundle:true,platform:'node',format:'esm',external:['react','react/*'],outfile:'tmp/candle-chart.mjs'});
+const r=spawnSync(process.execPath,['--test','tests/market.test.mjs','tests/chart-patterns.test.mjs','tests/security-feed.test.mjs','tests/hydration.test.mjs','tests/oauth.test.mjs','tests/instruments.test.mjs','tests/live-candles.test.mjs'],{stdio:'inherit'});process.exitCode=r.status||0;
