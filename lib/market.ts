@@ -92,6 +92,13 @@ export function analyze(cs:Candle[]) {
   return {trend,structure,regime,atr:a,sma:{8:s8,21:s21,50:s50,200:s200},vwap,patterns:ps,zones:zones.filter(z=>Math.abs((z.high+z.low)/2-c.close)<a*10),support,resistance,fib,trendline,confluence,strategies,range:{high:rh,low:rl,mid:(rh+rl)/2,touchesHigh,touchesLow},intraday:{high:Math.max(...today.map(x=>x.high)),low:Math.min(...today.map(x=>x.low))},side,atBoundary};
 }
 export type Analysis=NonNullable<ReturnType<typeof analyze>>;
+export function entryLevels(last:Candle|null,atrValue:number|null|undefined){
+  if(!last||!Number.isFinite(atrValue)||!atrValue||atrValue<=0)return null;
+  const tick=0.05,buffer=Math.max(tick,Math.ceil(atrValue*0.1/tick)*tick);
+  const buy=Math.ceil((last.high+buffer-1e-9)/tick)*tick;
+  const sell=Math.floor((last.low-buffer+1e-9)/tick)*tick;
+  return sell>0?{buy:round(buy),sell:round(sell),buffer:round(buffer),asOf:last.time}:null;
+}
 export function features(cs:Candle[]) {const a=atr(cs)||1,c=cs.at(-1)!,s8=sma(cs,8)||c.close,s21=sma(cs,21)||c.close;const ps=patterns(cs);return [(c.close-c.open)/a,(c.close-s21)/a,(s8-s21)/a,(c.high-c.low)/a,(c.high-Math.max(c.open,c.close))/a,(Math.min(c.open,c.close)-c.low)/a,(c.close-cs.at(-6)!.close)/a,ps.some(x=>x.primary&&x.bias==='Bullish')?1:0,ps.some(x=>x.primary&&x.bias==='Bearish')?1:0,Math.sin(((c.time+IST)%86400000)/86400000*2*Math.PI),a];}
 export type Sample={x:number[];up:number;down:number;body:number;range:number;first:'upper'|'lower'|'neither'|'unknown';both:boolean;time:number;regime:string;strategy:string;path?:{up:number;down:number}[];};
 export function firstTouch(minutes:Candle[],ref:number){let first:Sample['first']='neither',both=false,up=false,down=false;for(const c of minutes){const u=c.high>=ref+10,d=c.low<=ref-10;if(first==='neither'&&(u||d))first=u&&d?'unknown':u?'upper':'lower';up ||=u;down ||=d;}both=up&&down;return {first,both};}

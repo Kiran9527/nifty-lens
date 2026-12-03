@@ -20,6 +20,8 @@ When connected data has fewer than 420 completed five-minute candles, refresh au
 
 **Select an F&O contract:** Choose **F&O futures**, **F&O calls**, or **F&O puts**, search the underlying symbol (and optionally an option strike), then select a specific unexpired NSE contract. The chart and research use that contract's own quote and candles. Paper desk uses its own lot size and requires a fresh contract quote. Short-lived or thinly traded contracts may not have enough completed candles for a forecast; the app does not substitute the underlying stock's history or price.
 
+**Buy and sell entries:** The forecast panel shows two watch levels from the selected instrument's last completed five-minute high/low, each offset by a 10% ATR buffer rounded to ₹0.05 ticks. Live levels require a fresh quote and normal market status. They are possible breakout levels, not trade signals; the separate decision can still be WAIT. In Paper desk, **Calculate stop / target from saved methods** also shows simulated buy and sell entry prices for the selected instrument. These include configured spread and slippage, and paper execution recalculates from a fresh quote.
+
 **Explore without credentials:** select **Synthetic demo**. Indicators and forecasts are computed from a deterministic synthetic dataset, never presented as live data. Run validation, create paper positions and advance the replay five minutes at a time. Historical and demo records remain separated. Existing forecasts retain their original probabilities after a new validation run; the next forecast uses the new validation state.
 
 ## Local development
