@@ -35,5 +35,11 @@
 .chart-shapes-inspector{border-top:1px solid #26333c;padding:12px 16px;display:flex;flex-direction:column;gap:5px;color:#abc2ce;font-size:13px}
 .chart-shapes-inspector strong{font-size:14px;color:#cfe8d8}
 .chart-shapes-inspector small{font-size:12px;color:#829eaa;line-height:1.5}
+.shape-catalog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+.shape-catalog button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:1px solid #30444e;border-radius:5px;background:#14232a;padding:7px 9px;font-size:12px;min-height:36px}
+.shape-catalog button.active{border-color:#79d3a7;background:#214536;color:#c9f5df}
+.shape-catalog b{font-variant-numeric:tabular-nums;font-weight:600}
 @media(max-width:900px){.pattern-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.shape-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.pattern-review-result{grid-template-columns:1fr}.pattern-catalog{grid-template-columns:1fr}.chart-history-slider span{width:100%;text-align:left}.chart-history-slider input[type=range]{order:2;flex-basis:100%}.chart-view-switch{order:2;flex-basis:100%;justify-content:space-between}.chart-view-switch button{flex:1;padding:7px 4px;font-size:12px}.chart-more{order:1}}
+@media(max-width:600px){.shape-catalog{grid-template-columns:1fr 1fr}}
