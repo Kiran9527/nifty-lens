@@ -8,7 +8,7 @@ import { snapshot,dataset,refresh,saveValidation,settleTrades,type Mode,type Sav
 import { validateCandles,walkForward,aggregate,analyze,evaluate,defaultRisk,day,MINUTE,FIVE,demoCandles,type Risk,type Trade } from '../../../lib/market';
 import { z } from 'zod';
 export const dynamic='force-dynamic';
-export const maxDuration=60;
+export const maxDuration=300;
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const riskSchema=z.object({maxRisk:z.number().min(1).max(1000000),maxDailyLoss:z.number().min(1).max(10000000),maxTrades:z.number().int().min(1).max(100),quantity:z.number().int().min(1).max(10000),spread:z.number().min(0).max(100),slippage:z.number().min(0).max(100),feePerSide:z.number().min(0).max(1000),taxBps:z.number().min(0).max(100),stopMethod:z.enum(['ATR','Swing']),targetMethod:z.enum(['2R','Zone']),notify:z.boolean(),probabilityThreshold:z.number().min(.5).max(1)});
 async function handle(req:Request){let owner='';try{
