@@ -78,6 +78,8 @@ The book-based strategies include pin-bar trend/confluence/level variants; engul
 
 The chart's **Patterns** overlay is on by default. It marks every detected occurrence in the visible completed candles for the book's pin bar, engulfing, inside bar and false-breakout setups, plus Doji and its dragonfly/gravestone variants, morning/evening star, hammer, shooting star, Harami and tweezers. Each dot is tied to its candle; hover or tap for names, and expand **All occurrences** for the full visible list. Forming candles are not labelled, and gaps reset multi-candle recognition. A detected shape is not a qualified strategy or trade signal.
 
+The chart also shows a few spaced name callouts for the most recent primary patterns, including **Breakout** and **False break**, so they are readable without hovering. An instrument with actual traded volume gets a matching volume histogram below the price candles; the index remains without invented volume.
+
 ## Live-data checks
 
 After authorizing an actual local Upstox session, set `RUN_LIVE_SMOKE=1` and run `node tests/live-smoke.mjs`. This opt-in, local-only check reads three successive fresh provider ticks and verifies actual intraday candles. It does not place orders or print tokens. The browser uses SSE so streaming works through the local Vite router; the backend connects to the official Upstox V3 WebSocket. Binary packets from different runtime contexts are normalized before decoding.
