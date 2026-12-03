@@ -64,7 +64,17 @@ export function patterns(cs:Candle[]):Pattern[] {
   if(cs.length>=5){const a=cs.at(-5)!,mid=cs.slice(-4,-1);if(mid.every(x=>x.high<a.high&&x.low>a.low&&Math.abs(x.close-x.open)<Math.abs(a.close-a.open)*.6)){if(a.close>a.open&&bull&&c.close>a.high)add('Rising Three Methods','Bullish',false,'Contained three-candle pause followed by bullish range break.');if(a.close<a.open&&!bull&&c.close<a.low)add('Falling Three Methods','Bearish',false,'Contained three-candle pause followed by bearish range break.');}}
   return out;
 }
-const bookPatternNames=new Set(['Pin bar','Engulfing bar','Inside bar','Inside breakout','Inside false breakout','Doji','Dragonfly Doji','Gravestone Doji','Morning Star','Evening Star','Hammer','Shooting Star','Bullish Harami','Bearish Harami','Tweezer Top','Tweezer Bottom']);
+export const BOOK_PATTERN_CATALOG=['Pin bar','Engulfing bar','Inside bar','Inside breakout','Inside false breakout','Doji','Dragonfly Doji','Gravestone Doji','Morning Star','Evening Star','Hammer','Shooting Star','Bullish Harami','Bearish Harami','Tweezer Top','Tweezer Bottom'] as const;
+const bookPatternNames=new Set<string>(BOOK_PATTERN_CATALOG);
+export function bookPatternSpan(name:string){return ['Morning Star','Evening Star','Inside breakout','Inside false breakout'].includes(name)?3:['Engulfing bar','Inside bar','Bullish Harami','Bearish Harami','Tweezer Top','Tweezer Bottom'].includes(name)?2:1;}
+export type PatternMove={status:'Measured'|'Pending';candles:number;from:number;to:number|null;points:number|null;favorable:number|null;adverse:number|null;direction:Bias|null;aligned:boolean|null};
+export function bookPatternMove(candles:Candle[],index:number,horizon:number,intervalMinutes:number,bias:Bias):PatternMove{
+  const base=candles[index];if(!base||!Number.isInteger(horizon)||horizon<1)throw new Error('Invalid pattern movement window.');
+  const next=candles.slice(index+1,index+1+horizon),pending:PatternMove={status:'Pending',candles:horizon,from:base.close,to:null,points:null,favorable:null,adverse:null,direction:null,aligned:null};
+  if(!base.complete||next.length<horizon||next.some((c,j)=>!c.complete||(intervalMinutes!==1440&&(c.time!==candles[index+j].time+intervalMinutes*MINUTE||day(c.time)!==day(base.time)))))return pending;
+  const to=next.at(-1)!.close,points=round(to-base.close),direction:Bias=points>0?'Bullish':points<0?'Bearish':'Neutral';
+  return {status:'Measured',candles:horizon,from:base.close,to,points,favorable:round(bias==='Bearish'?base.close-Math.min(...next.map(c=>c.low)):Math.max(...next.map(c=>c.high))-base.close),adverse:round(bias==='Bearish'?Math.max(...next.map(c=>c.high))-base.close:base.close-Math.min(...next.map(c=>c.low))),direction,aligned:bias==='Neutral'||direction==='Neutral'?null:direction===bias};
+}
 export function bookPatternOccurrences(candles:Candle[],intervalMinutes:number){
   const out:{time:number;patterns:Pattern[]}[]=[],history:Candle[]=[];
   for(const c of candles){

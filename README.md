@@ -80,6 +80,8 @@ The chart's **Patterns** overlay is on by default. It marks every detected occur
 
 The chart also shows a few spaced name callouts for the most recent primary patterns, including **Breakout** and **False break**, so they are readable without hovering. An instrument with actual traded volume gets a matching volume histogram below the price candles; the index remains without invented volume.
 
+**Pattern follow through:** The Patterns overlay checks 16 named formations from the supplied candlestick document. Choose an occurrence and a 1, 3, 5 or 10 candle window. The chart boxes the formation candles and draws an arrow to the later close; the review panel reports the observed close change and favorable/adverse high and low excursions. All pattern names remain in the catalog, including zero counts for shapes absent from the visible chart. Only fully completed, contiguous intraday candles from the same session are measured. Recent patterns without enough later candles show **Awaiting candles**. These are historical observations, not predictions or entry signals. The examples in the document are visual interpretations; the app uses explicit OHLC rules and does not claim every visual example has a unique mechanical definition.
+
 ## Live-data checks
 
 After authorizing an actual local Upstox session, set `RUN_LIVE_SMOKE=1` and run `node tests/live-smoke.mjs`. This opt-in, local-only check reads three successive fresh provider ticks and verifies actual intraday candles. It does not place orders or print tokens. The browser uses SSE so streaming works through the local Vite router; the backend connects to the official Upstox V3 WebSocket. Binary packets from different runtime contexts are normalized before decoding.

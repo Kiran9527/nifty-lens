@@ -14,4 +14,8 @@ test('chart marks completed book-pattern occurrences and lists their names',()=>
   assert.match(html,/>Volume<\/text>/);
   assert.match(html,/>Pin bar<\/text>|>Engulfing<\/text>|>Inside bar<\/text>|>Breakout<\/text>|>False break<\/text>/);
   assert.match(html,/Completed candles only/);
+  assert.match(html,/Next completed candles/);
+  assert.match(html,/pattern-review-drawing/);
+  assert.match(html,/observedMoveArrow/);
+  assert.match(html,/Patterns checked from the document \(16\)/);
 });
