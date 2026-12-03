@@ -8,4 +8,4 @@ export function normalizeInstruments(raw:unknown):Instrument[]{
   });
 }
 export function findNiftyIndex(items:Instrument[]){const index=items.find(x=>x.segment==='NSE_INDEX'&&x.instrument_type==='INDEX'&&/^nifty 50$/i.test(x.name));if(!index)throw new Error('NIFTY 50 could not be verified in the official Upstox instrument response.');return index;}
-export function selectableInstrument(items:Instrument[],key:string){return items.find(x=>x.instrument_key===key&&x.instrument_key.startsWith(`${x.segment}|`)&&((x.segment==='NSE_EQ'&&x.instrument_type==='EQ')||(x.segment==='NSE_INDEX'&&x.instrument_type==='INDEX'&&/^nifty 50$/i.test(x.name))));}
+export function selectableInstrument(items:Instrument[],key:string,now=Date.now()){return items.find(x=>x.instrument_key===key&&x.instrument_key.startsWith(`${x.segment}|`)&&((x.segment==='NSE_EQ'&&x.instrument_type==='EQ')||(x.segment==='NSE_INDEX'&&x.instrument_type==='INDEX'&&/^nifty 50$/i.test(x.name))||(x.segment==='NSE_FO'&&['FUT','CE','PE'].includes(x.instrument_type)&&Number.isInteger(x.lot_size)&&(x.lot_size??0)>0&&Number.isFinite(x.expiry)&&(x.expiry??0)>now)));}

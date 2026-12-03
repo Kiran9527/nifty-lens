@@ -18,6 +18,8 @@ When connected data has fewer than 420 completed five-minute candles, refresh au
 
 **Select an NSE stock:** In the analysis-instrument bar, search by company name or trading symbol, choose a verified NSE equity, and click **Select**. The chart, live quote, candle history, forecasts, and validation then use that stock. **NIFTY 50** switches back to the index. Historical candles, forecasts, and validation stay separated by instrument. In Paper desk, choose the selected stock to simulate a stock position using its own fresh quote and candles. Live order placement remains locked.
 
+**Select an F&O contract:** Choose **F&O futures**, **F&O calls**, or **F&O puts**, search the underlying symbol (and optionally an option strike), then select a specific unexpired NSE contract. The chart and research use that contract's own quote and candles. Paper desk uses its own lot size and requires a fresh contract quote. Short-lived or thinly traded contracts may not have enough completed candles for a forecast; the app does not substitute the underlying stock's history or price.
+
 **Explore without credentials:** select **Synthetic demo**. Indicators and forecasts are computed from a deterministic synthetic dataset, never presented as live data. Run validation, create paper positions and advance the replay five minutes at a time. Historical and demo records remain separated. Existing forecasts retain their original probabilities after a new validation run; the next forecast uses the new validation state.
 
 ## Local development

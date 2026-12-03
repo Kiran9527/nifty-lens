@@ -6,6 +6,7 @@ import {refresh} from './service';
 import {FIVE,bucket} from './market';
 async function upstreamSocket(owner:string){
   const inst=await selectedInstrument(owner),auth=await api(owner,'/v3/feed/market-data-feed/authorize'),url=new URL(auth.authorized_redirect_uri);
+  if(inst.segment==='NSE_FO'&&(inst.expiry??0)<=Date.now())throw new Error('The selected F&O contract has expired. Search for a new contract.');
   if(url.protocol!=='wss:'||!url.hostname.endsWith('.upstox.com'))throw new Error('Invalid authorized feed URL');
   url.protocol='https:';const response=await fetch(url,{headers:{Upgrade:'websocket'}}),socket=response.webSocket;
   if(!socket)throw new Error(`Upstox WebSocket upgrade failed (HTTP ${response.status})`);socket.accept();
