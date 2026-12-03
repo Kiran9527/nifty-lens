@@ -98,6 +98,11 @@ export function firstTouch(minutes:Candle[],ref:number){let first:Sample['first'
 export function buildSamples(cs:Candle[],minutes:Candle[]=[]):Sample[]{const out:Sample[]=[];const byTime=new Map<number,Candle[]>();for(const c of minutes){const t=bucket(c.time,5);byTime.set(t,[...(byTime.get(t)||[]),c]);}for(let i=60;i<cs.length;i++){const c=cs[i],history=cs.slice(Math.max(0,i-240),i);if(c.time!==cs[i-1].time+FIVE)continue;const a=atr(history)||1,m=byTime.get(c.time)||[],touch=m.length===5?firstTouch(m,c.open):{first:(c.high<c.open+10&&c.low>c.open-10?'neither':'unknown') as Sample['first'],both:c.high>=c.open+10&&c.low<=c.open-10};const an=analyze(history)!;out.push({x:features(history),up:(c.high-c.open)/a,down:(c.open-c.low)/a,body:(c.close-c.open)/a,range:(c.high-c.low)/a,path:m.length===5?m.map(v=>({up:(v.high-c.open)/a,down:(c.open-v.low)/a})):undefined,...touch,time:c.time,regime:an.regime,strategy:an.patterns.find(p=>p.primary)?.name||'No pattern'});}return out;}
 export function frequency(n:number,total:number){if(!total)return null;const p=n/total,z=1.96,d=1+z*z/total,m=(p+z*z/(2*total))/d,w=z*Math.sqrt(p*(1-p)/total+z*z/(4*total*total))/d;return {p,n,total,interval:[Math.max(0,m-w),Math.min(1,m+w)]};}
 export type Forecast=NonNullable<ReturnType<typeof forecast>>;
+export function rebaseForecast<T extends Forecast>(value:T,reference:number):T{
+  if(!Number.isFinite(reference)||reference<=0)return value;
+  const shift=reference-value.reference,move=(price:number)=>round(price+shift);
+  return {...value,reference,high:move(value.high),low:move(value.low),highInterval:value.highInterval.map(move),lowInterval:value.lowInterval.map(move),baseline:{high:move(value.baseline.high),low:move(value.baseline.low)}};
+}
 export function forecast(cs:Candle[],ref:number,target:number,samples:Sample[],validated=0){
   if(cs.length<300||!Number.isFinite(ref)||ref<=0)return null;const a=atr(cs)||1,x=features(cs),eligible=samples.filter(s=>s.time+FIVE<=target).slice(-1500);
   if(eligible.length<120)return null;

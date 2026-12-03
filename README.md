@@ -12,6 +12,8 @@ The deployment URL is recorded in `.openai/hosting.json` via its Site project ID
 4. Fetch historical one-minute candles (up to 90 days per action, in API-compliant 28-day chunks).
 5. Run **Backtest lab → Run validation**. Results are measured from up to 400 chronological out-of-sample forecasts; the first 100 withhold probabilities.
 6. Keep the terminal open for server-side streaming and candle refresh. Timely new forecasts are persisted at five-minute boundaries. Missing intervals are never backfilled as early live forecasts.
+
+When connected data has fewer than 420 completed five-minute candles, refresh automatically loads about two weeks of recent one-minute history for the selected instrument. During an open session, the **Live preview** estimates the next unopened five-minute candle from completed candles and the latest quote. It updates with the live quote and is not recorded as an early forecast. Early forecasts are still created only at the actual boundary; probabilities remain withheld until chronological validation supplies at least 100 out-of-sample forecasts.
 7. Use **Paper desk** to select a verified NIFTY derivative and simulate execution with its own prices. Configure risk limits first.
 
 **Select an NSE stock:** In the analysis-instrument bar, search by company name or trading symbol, choose a verified NSE equity, and click **Select**. The chart, live quote, candle history, forecasts, and validation then use that stock. **NIFTY 50** switches back to the index. Historical candles, forecasts, and validation stay separated by instrument. In Paper desk, choose the selected stock to simulate a stock position using its own fresh quote and candles. Live order placement remains locked.
