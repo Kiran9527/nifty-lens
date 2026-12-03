@@ -18,4 +18,6 @@ test('chart marks completed book-pattern occurrences and lists their names',()=>
   assert.match(html,/pattern-review-drawing/);
   assert.match(html,/observedMoveArrow/);
   assert.match(html,/Patterns checked from the document \(16\)/);
+  assert.match(html,/aria-label="Chart history"/);
+  assert.match(html,/Confirmed swing structure:/);
 });

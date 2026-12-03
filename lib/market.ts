@@ -35,6 +35,24 @@ export function pivots(cs:Candle[],w=2) {
   const highs:{i:number;p:number}[]=[],lows:{i:number;p:number}[]=[];
   for(let i=w;i<cs.length-w;i++){const x=cs.slice(i-w,i+w+1);if(x.every(c=>c.high<=cs[i].high)&&x.some(c=>c.high<cs[i].high)) highs.push({i,p:cs[i].high});if(x.every(c=>c.low>=cs[i].low)&&x.some(c=>c.low>cs[i].low)) lows.push({i,p:cs[i].low});}return {highs,lows};
 }
+export type SwingPoint={index:number;time:number;price:number;kind:'HH'|'HL'|'LH'|'LL'|'H'|'L';confirmedAt:number};
+export function confirmedSwings(cs:Candle[],intervalMinutes:number,w=2):SwingPoint[]{
+  const out:SwingPoint[]=[],last:{high:number|null;low:number|null}={high:null,low:null};
+  for(let i=w;i<cs.length-w;i++){
+    const group=cs.slice(i-w,i+w+1),center=cs[i];
+    if(group.some((c,j)=>!c.complete||(intervalMinutes!==1440&&(day(c.time)!==day(center.time)||j>0&&c.time!==group[j-1].time+intervalMinutes*MINUTE))))continue;
+    const high=group.every((c,j)=>j===w||center.high>c.high),low=group.every((c,j)=>j===w||center.low<c.low);
+    if(high){out.push({index:i,time:center.time,price:center.high,kind:last.high==null?'H':center.high>last.high?'HH':center.high<last.high?'LH':'H',confirmedAt:cs[i+w].time});last.high=center.high;}
+    if(low){out.push({index:i,time:center.time,price:center.low,kind:last.low==null?'L':center.low>last.low?'HL':center.low<last.low?'LL':'L',confirmedAt:cs[i+w].time});last.low=center.low;}
+  }
+  return out;
+}
+export function chartWindowEnd(candles:Candle[],baseEnd:number,anchorTime:number|null){
+  const limit=Math.max(0,Math.min(candles.length,baseEnd));
+  if(anchorTime==null)return limit;
+  let lo=0,hi=limit;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(candles[mid].time<=anchorTime)lo=mid+1;else hi=mid;}
+  return Math.max(1,lo);
+}
 function singleCandlePatterns(c:Candle):Pattern[]{
   const b=Math.abs(c.close-c.open),r=c.high-c.low,u=c.high-Math.max(c.open,c.close),l=Math.min(c.open,c.close)-c.low,out:Pattern[]=[];
   const add=(name:string,bias:Bias,primary:boolean,reason:string)=>out.push({name,bias,primary,reason});
