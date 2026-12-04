@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { zlibSync } from 'fflate';
-import { aggregate, atr, bookPatternMove, bookPatternOccurrences, bookPatternSpan, day, entryLevels, IST, round, type Candle, type Outcome, type Pattern, type Trade } from './market';
+import { aggregate, atr, bookPatternMove, bookPatternOccurrences, bookPatternSpan, day, entryLevels, IST, MINUTE, round, type Candle, type Outcome, type Pattern, type Trade } from './market';
 import { db, loadCandles, record } from './store';
 import type { SavedForecast } from './service';
 import type { BigMoveBuyMoment } from './big-move';
@@ -20,7 +20,7 @@ type TodayData = {
   date: string; generatedAt: number; label: string; instrument: string; source: string;
   minutes: Candle[]; candles: Candle[]; forecasts: { forecast: SavedForecast; result: Outcome | null }[];
   trades: Trade[]; patterns: { time: number; pattern: Pattern; next1: number | null; next3: number | null; next5: number | null; next10: number | null }[];
-  buyMoments: BigMoveBuyMoment[];
+  buyMoments: (BigMoveBuyMoment & { laterHigh: number | null; laterMove: number | null })[];
   levels: ReturnType<typeof entryLevels>;
 };
 
@@ -39,11 +39,18 @@ export async function loadTodayReport(owner: string, now = Date.now()): Promise<
   const results = new Map(resultRows.results.map(row => { const r = JSON.parse(row.payload) as Outcome; return [r.id, r] as const; }));
   const tradeRows = await db().prepare("SELECT payload FROM paper_trades WHERE owner=? AND json_extract(payload,'$.source')='real' AND json_extract(payload,'$.openedAt')>=? AND json_extract(payload,'$.openedAt')<? ORDER BY json_extract(payload,'$.openedAt')").bind(owner, start, end).all<{ payload: string }>();
   const buyMomentRows = await db().prepare("SELECT payload FROM strategy_signals WHERE owner=? AND created_at>=? AND created_at<? AND json_extract(payload,'$.kind')='Big movement buy moment' ORDER BY created_at").bind(owner, start, end).all<{ payload: string }>();
+  const buyMoments = await Promise.all(buyMomentRows.results.map(async row => {
+    const moment = JSON.parse(row.payload) as BigMoveBuyMoment;
+    const firstLaterMinute = Math.ceil(moment.confirmedAt / MINUTE) * MINUTE;
+    const later = await db().prepare('SELECT high FROM candles WHERE owner=? AND source=? AND instrument=? AND interval=1 AND complete=1 AND time>=? AND time<? AND time+60000<=? ORDER BY time').bind(owner, 'real', moment.instrument, firstLaterMinute, moment.target + 5 * MINUTE, now).all<{ high: number }>();
+    const laterHigh = later.results.length ? Math.max(...later.results.map(c => c.high)) : null;
+    return { ...moment, laterHigh, laterMove: laterHigh == null ? null : round(laterHigh - moment.quotePrice) };
+  }));
   const patterns = bookPatternOccurrences(candles, 5).flatMap(event => event.patterns.map(pattern => {
     const index = candles.findIndex(c => c.time === event.time);
     return { time: event.time, pattern, next1: bookPatternMove(candles, index, 1, 5, pattern.bias).points, next3: bookPatternMove(candles, index, 3, 5, pattern.bias).points, next5: bookPatternMove(candles, index, 5, 5, pattern.bias).points, next10: bookPatternMove(candles, index, 10, 5, pattern.bias).points };
   }));
-  return { date, generatedAt: now, label: selected?.label || 'No selected instrument', instrument, source: selected?.provider || 'Unavailable', minutes, candles, forecasts: forecasts.map(forecast => ({ forecast, result: results.get(forecast.id) || null })), trades: tradeRows.results.map(row => JSON.parse(row.payload) as Trade), buyMoments: buyMomentRows.results.map(row => JSON.parse(row.payload) as BigMoveBuyMoment), patterns, levels };
+  return { date, generatedAt: now, label: selected?.label || 'No selected instrument', instrument, source: selected?.provider || 'Unavailable', minutes, candles, forecasts: forecasts.map(forecast => ({ forecast, result: results.get(forecast.id) || null })), trades: tradeRows.results.map(row => JSON.parse(row.payload) as Trade), buyMoments, patterns, levels };
 }
 
 const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B3440' } } as const;
@@ -118,9 +125,9 @@ export async function makeTodayWorkbook(data: TodayData): Promise<Uint8Array> {
   for (const { forecast: f, result: r } of data.forecasts) row(fs, [dateTime(f.target), f.direction, f.high, r?.actualHigh ?? null, r?.highError ?? null, f.low, r?.actualLow ?? null, r?.lowError ?? null, r?.actualDirection ?? null, f.decision?.signal || 'WAIT', f.strategy, r ? 'Settled' : 'Awaiting result']);
   const ts = sheet(wb, 'Paper trades', ['Opened IST', 'Instrument', 'Side', 'Quantity', 'Entry', 'Stop', 'Target', 'Status', 'Exit', 'Closed IST', 'Net P&L INR', 'Reason'], [24, 34, 12, 12, 16, 16, 16, 14, 16, 24, 18, 38]);
   for (const t of data.trades) { const r = row(ts, [dateTime(t.openedAt), t.instrument, t.side, t.quantity, t.entry, t.stop, t.target, t.status, t.exit ?? null, t.closedAt ? dateTime(t.closedAt) : null, t.pnl ?? null, t.reason || null]); r.getCell(3).font = { color: { argb: t.side === 'BUY' ? green : red } }; }
-  const bm = sheet(wb, 'Buy moments', ['Confirmed IST', 'Option', 'Instrument key', '5m window IST', 'Premium at confirmation', 'Buy above', 'Points above level', 'Suggested stop', 'Target +10', 'Target +20', 'Target +30', 'Target +40', 'Momentum', 'Signal', 'Order status'], [27, 30, 30, 24, 23, 17, 20, 18, 17, 17, 17, 17, 16, 22, 20]);
+  const bm = sheet(wb, 'Buy moments', ['Confirmed IST', 'Option', 'Instrument key', '5m window IST', 'Premium at confirmation', 'Buy above', 'Points above level', 'Suggested stop', 'Target +10', 'Target +20', 'Target +30', 'Target +40', 'Momentum', 'Signal', 'Order status', 'Later completed-minute high', 'Later high minus premium'], [27, 30, 30, 24, 23, 17, 20, 18, 17, 17, 17, 17, 16, 22, 20, 27, 27]);
   bm.getColumn(1).numFmt = 'dd mmm yyyy hh:mm:ss'; bm.getColumn(4).numFmt = 'dd mmm yyyy hh:mm';
-  for (const moment of data.buyMoments) { const r = row(bm, [new Date(moment.confirmedAt + IST), moment.label, moment.instrument, new Date(moment.target + IST), moment.quotePrice, moment.buyAbove, round(moment.quotePrice - moment.buyAbove), moment.stop, ...moment.targets, moment.strength, 'BREAKOUT CONFIRMED', 'No order placed']); for (const col of [5, 6, 9, 10, 11, 12]) r.getCell(col).font = { name: 'Arial', size: 10, color: { argb: green } }; r.getCell(8).font = { name: 'Arial', size: 10, color: { argb: red } }; }
+  for (const moment of data.buyMoments) { const r = row(bm, [new Date(moment.confirmedAt + IST), moment.label, moment.instrument, new Date(moment.target + IST), moment.quotePrice, moment.buyAbove, round(moment.quotePrice - moment.buyAbove), moment.stop, ...moment.targets, moment.strength, 'BREAKOUT CONFIRMED', 'No order placed', moment.laterHigh, moment.laterMove]); for (const col of [5, 6, 9, 10, 11, 12]) r.getCell(col).font = { name: 'Arial', size: 10, color: { argb: green } }; r.getCell(8).font = { name: 'Arial', size: 10, color: { argb: red } }; }
   if (!data.buyMoments.length) row(bm, ['No confirmed big movement buy moments were saved today.']);
   const ps = sheet(wb, 'Patterns', ['Detected IST', 'Pattern', 'Bias', 'Primary', 'Pattern high', 'Pattern low', 'Next 1 close move', 'Next 3 close move', 'Next 5 close move', 'Next 10 close move', 'Outcome', 'Why detected', 'What happened', 'Next movement to watch', 'Chart'], [24, 29, 16, 12, 18, 18, 23, 23, 23, 24, 16, 75, 88, 105, 18]);
   const ss = wb.addWorksheet('Pattern snapshots', { views: [{ showGridLines: false }] });

@@ -19,7 +19,7 @@ test('Excel report contains typed OHLC, settled accuracy, trades, and candle ima
     minutes: [candle], candles: [candle], levels: { buy: 106, sell: 98, buffer: 1, asOf: start },
     forecasts: [{ forecast: { target: start, direction: 'Bullish', high: 106, low: 98, decision: { signal: 'BUY' }, strategy: 'Pin bar' }, result: { id: 'f1', actualHigh: 105, actualLow: 99, highError: 1, lowError: 1, actualDirection: 'Bullish' } }],
     trades: [{ openedAt: start, instrument: 'NSE_EQ|123', side: 'BUY', quantity: 1, entry: 100, stop: 98, target: 106, status: 'CLOSED', exit: 106, closedAt: start + 600000, pnl: 5, reason: 'Target' }],
-    buyMoments: [{ kind: 'Big movement buy moment', instrument: 'NSE_FO|123', label: 'Test option CE', target: start, confirmedAt: start + 123000, quotePrice: 108, buyAbove: 106, stop: 98, targets: [116, 126, 136, 146], strength: 'Strong', source: 'Client-observed live quote' }],
+    buyMoments: [{ kind: 'Big movement buy moment', instrument: 'NSE_FO|123', label: 'Test option CE', target: start, confirmedAt: start + 123000, quotePrice: 108, buyAbove: 106, stop: 98, targets: [116, 126, 136, 146], strength: 'Strong', source: 'Client-observed live quote', laterHigh: 120, laterMove: 12 }],
     patterns: [{ time: start, pattern: { name: 'Pin bar', bias: 'Bullish', primary: true, reason: 'Rejection' }, next1: null, next3: null, next5: null, next10: null }],
   };
   const bytes = await makeTodayWorkbook(data);
@@ -37,6 +37,8 @@ test('Excel report contains typed OHLC, settled accuracy, trades, and candle ima
   assert.equal(wb.getWorksheet('Buy moments').getCell('F2').value, 106);
   assert.equal(wb.getWorksheet('Buy moments').getCell('G2').value, 2);
   assert.equal(wb.getWorksheet('Buy moments').getCell('O2').value, 'No order placed');
+  assert.equal(wb.getWorksheet('Buy moments').getCell('P2').value, 120);
+  assert.equal(wb.getWorksheet('Buy moments').getCell('Q2').value, 12);
   assert.equal(wb.getWorksheet('Patterns').getCell('B2').value, 'Pin bar');
   assert.equal(wb.getWorksheet('Patterns').getCell('L2').value, 'Rejection');
   assert.match(wb.getWorksheet('Patterns').getCell('M2').value, /pending/);
