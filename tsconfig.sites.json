@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@runtime-env": ["./lib/cloudflare-env.ts"],
+      "@/*": ["./*"]
+    }
+  }
+}
