@@ -3,8 +3,10 @@ import { zlibSync } from 'fflate';
 import { aggregate, atr, bookPatternMove, bookPatternOccurrences, bookPatternSpan, day, entryLevels, IST, round, type Candle, type Outcome, type Pattern, type Trade } from './market';
 import { db, loadCandles, record } from './store';
 import type { SavedForecast } from './service';
+import type { BigMoveBuyMoment } from './big-move';
 
 const dateTime = (time: number) => new Date(time + IST).toISOString().slice(0, 16).replace('T', ' ') + ' IST';
+const dateTimeSeconds = (time: number) => new Date(time + IST).toISOString().slice(0, 19).replace('T', ' ') + ' IST';
 const pct = (n: number, d: number) => d ? n / d : null;
 const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const num = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? null : value;
@@ -18,6 +20,7 @@ type TodayData = {
   date: string; generatedAt: number; label: string; instrument: string; source: string;
   minutes: Candle[]; candles: Candle[]; forecasts: { forecast: SavedForecast; result: Outcome | null }[];
   trades: Trade[]; patterns: { time: number; pattern: Pattern; next1: number | null; next3: number | null; next5: number | null; next10: number | null }[];
+  buyMoments: BigMoveBuyMoment[];
   levels: ReturnType<typeof entryLevels>;
 };
 
@@ -35,11 +38,12 @@ export async function loadTodayReport(owner: string, now = Date.now()): Promise<
   const resultRows = instrument ? await db().prepare("SELECT payload FROM actual_candle_results WHERE owner=? AND id IN (SELECT id FROM candle_predictions WHERE owner=? AND instrument=? AND created_at>=? AND created_at<? AND json_extract(payload,'$.kind')='Early forecast')").bind(owner, owner, instrument, start, end).all<{ payload: string }>() : { results: [] as { payload: string }[] };
   const results = new Map(resultRows.results.map(row => { const r = JSON.parse(row.payload) as Outcome; return [r.id, r] as const; }));
   const tradeRows = await db().prepare("SELECT payload FROM paper_trades WHERE owner=? AND json_extract(payload,'$.source')='real' AND json_extract(payload,'$.openedAt')>=? AND json_extract(payload,'$.openedAt')<? ORDER BY json_extract(payload,'$.openedAt')").bind(owner, start, end).all<{ payload: string }>();
+  const buyMomentRows = await db().prepare("SELECT payload FROM strategy_signals WHERE owner=? AND created_at>=? AND created_at<? AND json_extract(payload,'$.kind')='Big movement buy moment' ORDER BY created_at").bind(owner, start, end).all<{ payload: string }>();
   const patterns = bookPatternOccurrences(candles, 5).flatMap(event => event.patterns.map(pattern => {
     const index = candles.findIndex(c => c.time === event.time);
     return { time: event.time, pattern, next1: bookPatternMove(candles, index, 1, 5, pattern.bias).points, next3: bookPatternMove(candles, index, 3, 5, pattern.bias).points, next5: bookPatternMove(candles, index, 5, 5, pattern.bias).points, next10: bookPatternMove(candles, index, 10, 5, pattern.bias).points };
   }));
-  return { date, generatedAt: now, label: selected?.label || 'No selected instrument', instrument, source: selected?.provider || 'Unavailable', minutes, candles, forecasts: forecasts.map(forecast => ({ forecast, result: results.get(forecast.id) || null })), trades: tradeRows.results.map(row => JSON.parse(row.payload) as Trade), patterns, levels };
+  return { date, generatedAt: now, label: selected?.label || 'No selected instrument', instrument, source: selected?.provider || 'Unavailable', minutes, candles, forecasts: forecasts.map(forecast => ({ forecast, result: results.get(forecast.id) || null })), trades: tradeRows.results.map(row => JSON.parse(row.payload) as Trade), buyMoments: buyMomentRows.results.map(row => JSON.parse(row.payload) as BigMoveBuyMoment), patterns, levels };
 }
 
 const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B3440' } } as const;
@@ -64,7 +68,7 @@ function sheet(workbook: ExcelJS.Workbook, name: string, headers: string[], widt
   ws.autoFilter = { from: 'A1', to: { row: 1, column: headers.length } };
   return ws;
 }
-function row(ws: ExcelJS.Worksheet, values: (string | number | null)[]) {
+function row(ws: ExcelJS.Worksheet, values: (string | number | Date | null)[]) {
   const r = ws.addRow(values.map(v => v ?? ''));
   r.eachCell(cell => { cell.font = { name: 'Arial', size: 10, color: { argb: 'FF24343D' } }; cell.alignment = { vertical: 'middle' }; });
   if (r.number % 2 === 0) r.eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F7F8' } }; });
@@ -93,6 +97,7 @@ export async function makeTodayWorkbook(data: TodayData): Promise<Uint8Array> {
     ['Mean low error (points)', mean(settled.map(x => x.result!.lowError))],
     ['Paper entries', data.trades.length], ['Closed paper trades', closed.length], ['Realized paper P&L (INR)', closed.reduce((sum, t) => sum + (t.pnl || 0), 0)],
     ['Detected pattern occurrences', data.patterns.length],
+    ['Confirmed big movement buy moments', data.buyMoments.length], ['Latest buy moment (IST)', data.buyMoments.length ? dateTimeSeconds(data.buyMoments.at(-1)!.confirmedAt) : null],
   ];
   metrics.forEach(([label, value], i) => { const r = i + 4; summary.getCell(`A${r}`).value = label; summary.getCell(`B${r}`).value = value ?? 'Unavailable'; summary.getCell(`A${r}`).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF4B6570' } }; summary.getCell(`B${r}`).font = { name: 'Arial', size: 10, color: { argb: 'FF173642' } }; });
   summary.getCell('B19').numFmt = '0.0%';
@@ -113,6 +118,10 @@ export async function makeTodayWorkbook(data: TodayData): Promise<Uint8Array> {
   for (const { forecast: f, result: r } of data.forecasts) row(fs, [dateTime(f.target), f.direction, f.high, r?.actualHigh ?? null, r?.highError ?? null, f.low, r?.actualLow ?? null, r?.lowError ?? null, r?.actualDirection ?? null, f.decision?.signal || 'WAIT', f.strategy, r ? 'Settled' : 'Awaiting result']);
   const ts = sheet(wb, 'Paper trades', ['Opened IST', 'Instrument', 'Side', 'Quantity', 'Entry', 'Stop', 'Target', 'Status', 'Exit', 'Closed IST', 'Net P&L INR', 'Reason'], [24, 34, 12, 12, 16, 16, 16, 14, 16, 24, 18, 38]);
   for (const t of data.trades) { const r = row(ts, [dateTime(t.openedAt), t.instrument, t.side, t.quantity, t.entry, t.stop, t.target, t.status, t.exit ?? null, t.closedAt ? dateTime(t.closedAt) : null, t.pnl ?? null, t.reason || null]); r.getCell(3).font = { color: { argb: t.side === 'BUY' ? green : red } }; }
+  const bm = sheet(wb, 'Buy moments', ['Confirmed IST', 'Option', 'Instrument key', '5m window IST', 'Premium at confirmation', 'Buy above', 'Points above level', 'Suggested stop', 'Target +10', 'Target +20', 'Target +30', 'Target +40', 'Momentum', 'Signal', 'Order status'], [27, 30, 30, 24, 23, 17, 20, 18, 17, 17, 17, 17, 16, 22, 20]);
+  bm.getColumn(1).numFmt = 'dd mmm yyyy hh:mm:ss'; bm.getColumn(4).numFmt = 'dd mmm yyyy hh:mm';
+  for (const moment of data.buyMoments) { const r = row(bm, [new Date(moment.confirmedAt + IST), moment.label, moment.instrument, new Date(moment.target + IST), moment.quotePrice, moment.buyAbove, round(moment.quotePrice - moment.buyAbove), moment.stop, ...moment.targets, moment.strength, 'BREAKOUT CONFIRMED', 'No order placed']); for (const col of [5, 6, 9, 10, 11, 12]) r.getCell(col).font = { name: 'Arial', size: 10, color: { argb: green } }; r.getCell(8).font = { name: 'Arial', size: 10, color: { argb: red } }; }
+  if (!data.buyMoments.length) row(bm, ['No confirmed big movement buy moments were saved today.']);
   const ps = sheet(wb, 'Patterns', ['Detected IST', 'Pattern', 'Bias', 'Primary', 'Pattern high', 'Pattern low', 'Next 1 close move', 'Next 3 close move', 'Next 5 close move', 'Next 10 close move', 'Outcome', 'Why detected', 'What happened', 'Next movement to watch', 'Chart'], [24, 29, 16, 12, 18, 18, 23, 23, 23, 24, 16, 75, 88, 105, 18]);
   const ss = wb.addWorksheet('Pattern snapshots', { views: [{ showGridLines: false }] });
   ss.columns = [{ width: 35 }, { width: 22 }, { width: 24 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }];

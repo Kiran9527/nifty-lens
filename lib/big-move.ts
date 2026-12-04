@@ -6,7 +6,8 @@ export type BigMoveQuote={price:number;time:number;clientReceivedAt?:number;rece
 export type BigMoveBasis={target:number;asOf:number;buyAbove:number;stop:number;targets:[number,number,number,number];atr:number;strength:BigMoveStrength;score:number;qualified:boolean;reasons:string[];previous:{open:number;high:number;low:number;close:number};indicators:{ema9:number;ema21:number;rsi:number;macd:number;macdSignal:number;volumeRatio:number|null;support:number;resistance:number;momentum5:number;momentum10:number;momentum20:number;bullishPattern:string|null}};
 export type BigMoveValidation={candidates:number;breakouts:number;falseBreakouts:number;falseBreakoutRate:number|null;targetHits:[number,number,number,number];probabilities:[number|null,number|null,number|null,number|null];expectedMovement:number|null;method:string};
 export type BigMoveResult={instrument:string;reason:string|null;basis:BigMoveBasis|null;validation:BigMoveValidation|null};
-export type BigMoveSignal={key:string;status:BigMoveStatus;reason:string;lastQuoteTime:number;lastReceivedAt:number;lastPrice:number|null;previousPrice:number|null;confirmedAt:number|null;recentPrices:number[]};
+export type BigMoveBuyMoment={kind:'Big movement buy moment';instrument:string;label:string;target:number;confirmedAt:number;quotePrice:number;buyAbove:number;stop:number;targets:[number,number,number,number];strength:BigMoveStrength;source:'Client-observed live quote'};
+export type BigMoveSignal={key:string;status:BigMoveStatus;reason:string;lastQuoteTime:number;lastReceivedAt:number;lastPrice:number|null;previousPrice:number|null;confirmedAt:number|null;confirmedPrice:number|null;recentPrices:number[]};
 
 const tickUp=(price:number)=>Math.ceil((price-1e-8)*20)/20;
 const tickDown=(price:number)=>Math.floor((price+1e-8)*20)/20;
@@ -77,8 +78,8 @@ export function buildBigMove(instrument:string,instrumentType:string|undefined,m
 
 export function advanceBigMoveSignal(previous:BigMoveSignal|null,basis:BigMoveBasis|null,instrument:string,quote:BigMoveQuote|null,now:number,source:string,marketStatus:string):BigMoveSignal{
   const key=`${instrument}:${basis?.target??'none'}`;
-  const state=previous?.key===key?previous:{key,status:'WAIT' as const,reason:'Waiting for a fresh live quote.',lastQuoteTime:0,lastReceivedAt:0,lastPrice:null,previousPrice:null,confirmedAt:null,recentPrices:[]};
-  const waiting=(reason:string):BigMoveSignal=>({...state,status:state.status==='INVALIDATED'?'INVALIDATED':'WAIT',reason,lastPrice:null,previousPrice:null,confirmedAt:state.status==='INVALIDATED'?state.confirmedAt:null,recentPrices:[]});
+  const state=previous?.key===key?previous:{key,status:'WAIT' as const,reason:'Waiting for a fresh live quote.',lastQuoteTime:0,lastReceivedAt:0,lastPrice:null,previousPrice:null,confirmedAt:null,confirmedPrice:null,recentPrices:[]};
+  const waiting=(reason:string):BigMoveSignal=>({...state,status:state.status==='INVALIDATED'?'INVALIDATED':'WAIT',reason,lastPrice:null,previousPrice:null,confirmedAt:state.status==='INVALIDATED'?state.confirmedAt:null,confirmedPrice:state.status==='INVALIDATED'?state.confirmedPrice:null,recentPrices:[]});
   if(!basis)return waiting('A completed 5-minute option candle is required.');
   if(!session(now)||marketStatus!=='NORMAL_OPEN')return waiting('Market is closed or exchange status is unverified.');
   if(now<basis.target||now>=basis.target+FIVE)return waiting('This signal interval has expired.');
@@ -93,5 +94,5 @@ export function advanceBigMoveSignal(previous:BigMoveSignal|null,basis:BigMoveBa
   else if(!basis.qualified){reason='Setup momentum is not strong enough for confirmation.';}
   else if(crossed&&acceleration){status='BREAKOUT CONFIRMED';reason='Fresh crossing with rising live ticks and qualified historical momentum.';}
   else if(quote.price>=basis.buyAbove){reason='Above the level; fresh crossing and rising ticks are still required.';}
-  return {...state,status,reason,lastQuoteTime:quote.time,lastReceivedAt:arrival,previousPrice:state.lastPrice,lastPrice:quote.price,confirmedAt:status==='BREAKOUT CONFIRMED'?state.confirmedAt||quote.time:state.confirmedAt,recentPrices:prices};
+  return {...state,status,reason,lastQuoteTime:quote.time,lastReceivedAt:arrival,previousPrice:state.lastPrice,lastPrice:quote.price,confirmedAt:status==='BREAKOUT CONFIRMED'?state.confirmedAt||quote.time:state.confirmedAt,confirmedPrice:status==='BREAKOUT CONFIRMED'?state.confirmedPrice??quote.price:state.confirmedPrice,recentPrices:prices};
 }

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomBytes,randomUUID,pbkdf2Sync} from 'node:crypto';
 import {createServer} from 'node:net';
+import {createClient} from '@libsql/client';
+import ExcelJS from 'exceljs';
 
 const salt=randomBytes(16),password=`test-${randomUUID()}`;
 const environment={...process.env,
@@ -42,11 +44,22 @@ try{
   const bigMoveData=await bigMove.json();
   assert.equal(bigMoveData.basis,null);
   assert.match(bigMoveData.reason,/option/);
+  const smokeMoment={kind:'Big movement buy moment',instrument:'NSE_FO|smoke',label:'Smoke option CE',target:Date.now(),confirmedAt:Date.now(),quotePrice:108,buyAbove:106,stop:98,targets:[116,126,136,146],strength:'Strong',source:'Client-observed live quote'};
+  const smokeDb=createClient({url:environment.TURSO_DATABASE_URL});
+  await smokeDb.execute({sql:'INSERT INTO strategy_signals (id,owner,instrument,created_at,payload) VALUES (?,?,?,?,?)',args:[`smoke-owner:big-move-buy:${smokeMoment.instrument}:${smokeMoment.target}`,'smoke-owner',smokeMoment.instrument,smokeMoment.confirmedAt,JSON.stringify(smokeMoment)]});
+  smokeDb.close();
+  const repeated=await fetch(`${base}/api/big-move/confirm`,{method:'POST',headers:{Cookie:cookie.split(';')[0],Origin:base,'Content-Type':'application/json'},body:JSON.stringify({instrument:smokeMoment.instrument,target:smokeMoment.target,quoteTime:smokeMoment.confirmedAt,quotePrice:smokeMoment.quotePrice})});
+  assert.equal(repeated.status,200);
+  assert.equal((await repeated.json()).confirmedAt,smokeMoment.confirmedAt);
   const report=await fetch(`${base}/api/report/today`,{headers:{Cookie:cookie.split(';')[0]}});
   assert.equal(report.status,200,`Today report returned ${report.status}: ${report.ok?'':await report.text()}`);
   assert.match(report.headers.get('content-type')||'',/spreadsheetml/);
   const bytes=new Uint8Array(await report.arrayBuffer());
   assert.equal(String.fromCharCode(...bytes.slice(0,2)),'PK');
+  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(Buffer.from(bytes));
+  assert.equal(workbook.getWorksheet('Buy moments').getCell('B2').value,'Smoke option CE');
+  assert.equal(workbook.getWorksheet('Buy moments').getCell('E2').value,108);
+  assert.equal(workbook.getWorksheet('Buy moments').rowCount,2);
   console.log('Vercel smoke passed: guarded API, owner login, Turso-backed demo snapshot and Excel report.');
 }finally{
   child.kill();

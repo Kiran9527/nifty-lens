@@ -5,9 +5,9 @@ import {authorizationUrl,validOAuthState} from '../../../lib/oauth';
 import {openEventStream} from '../../../lib/stream';
 import { record,records,put,remove,saveCandles,audit,db,updateTrade } from '../../../lib/store';
 import { snapshot,dataset,refresh,saveValidation,settleTrades,type Mode,type SavedForecast } from '../../../lib/service';
-import { validateCandles,walkForward,aggregate,analyze,evaluate,defaultRisk,day,MINUTE,FIVE,demoCandles,type Risk,type Trade } from '../../../lib/market';
+import { validateCandles,walkForward,aggregate,analyze,evaluate,defaultRisk,day,MINUTE,FIVE,bucket,session,demoCandles,type Risk,type Trade } from '../../../lib/market';
 import { loadTodayReport, makeTodayWorkbook } from '../../../lib/today-report';
-import { buildBigMove } from '../../../lib/big-move';
+import { buildBigMove,bigMoveBasis,type BigMoveBuyMoment } from '../../../lib/big-move';
 import { z } from 'zod';
 export const dynamic='force-dynamic';
 export const maxDuration=300;
@@ -23,6 +23,20 @@ async function handle(req:Request){let owner='';try{
     const data=await dataset(owner,mode),metadata=await record<{instrument:string;instrumentType?:string;expiry?:number|null}>('indicator_values',owner,`${owner}:dataset`);
     if(mode!=='real'||metadata?.instrument!==data.instrument||metadata.expiry&&metadata.expiry<=Date.now())return json({instrument:data.instrument,reason:'Select an active NSE call or put option.',basis:null,validation:null});
     return json(buildBigMove(data.instrument,metadata.instrumentType,data.minutes));
+  }
+  if(path==='big-move/confirm'&&req.method==='POST'){
+    const body=z.object({instrument:z.string().min(5).max(120),target:z.number().int().positive(),quoteTime:z.number().int().positive(),quotePrice:z.number().positive()}).parse(await req.json());
+    const id=`${owner}:big-move-buy:${body.instrument}:${body.target}`,existing=await record<BigMoveBuyMoment>('strategy_signals',owner,id);
+    if(existing)return json(existing);
+    const now=Date.now(),metadata=await record<{instrument:string;instrumentType?:string;expiry?:number|null}>('indicator_values',owner,`${owner}:dataset`);
+    if(metadata?.instrument!==body.instrument||metadata.expiry&&metadata.expiry<=now)throw new Error('Select the active option before recording a buy moment.');
+    const data=await dataset(owner,'real'),basis=['CE','PE'].includes(metadata.instrumentType||'')?bigMoveBasis(aggregate(data.minutes,5,now),body.target):null;
+    if(!basis?.qualified||!session(body.quoteTime)||bucket(body.quoteTime,5)!==body.target||body.quoteTime<body.target||body.quoteTime>=body.target+FIVE||now-body.quoteTime>10000||body.quoteTime>now+2000||body.quotePrice<basis.buyAbove)throw new Error('A fresh, qualified live breakout is required.');
+    const quote=await record<{time:number;price:number;marketStatus?:string}>('market_ticks',owner,`${owner}:quote:${body.instrument}`);
+    if(!quote||quote.marketStatus!=='NORMAL_OPEN'||now-quote.time>10000||quote.time<body.quoteTime-5000)throw new Error('The exchange quote is stale or market status is unverified.');
+    const moment:BigMoveBuyMoment={kind:'Big movement buy moment',instrument:body.instrument,label:data.label,target:body.target,confirmedAt:body.quoteTime,quotePrice:body.quotePrice,buyAbove:basis.buyAbove,stop:basis.stop,targets:basis.targets,strength:basis.strength,source:'Client-observed live quote'};
+    await put('strategy_signals',owner,id,moment,body.instrument,true,body.quoteTime);
+    return json(await record<BigMoveBuyMoment>('strategy_signals',owner,id));
   }
   if(path==='broker/status')return json(await connectionStatus(owner));
   if(path==='stream/events'&&req.method==='GET')return await openEventStream(owner,req);

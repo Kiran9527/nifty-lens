@@ -19,16 +19,24 @@ test('Excel report contains typed OHLC, settled accuracy, trades, and candle ima
     minutes: [candle], candles: [candle], levels: { buy: 106, sell: 98, buffer: 1, asOf: start },
     forecasts: [{ forecast: { target: start, direction: 'Bullish', high: 106, low: 98, decision: { signal: 'BUY' }, strategy: 'Pin bar' }, result: { id: 'f1', actualHigh: 105, actualLow: 99, highError: 1, lowError: 1, actualDirection: 'Bullish' } }],
     trades: [{ openedAt: start, instrument: 'NSE_EQ|123', side: 'BUY', quantity: 1, entry: 100, stop: 98, target: 106, status: 'CLOSED', exit: 106, closedAt: start + 600000, pnl: 5, reason: 'Target' }],
+    buyMoments: [{ kind: 'Big movement buy moment', instrument: 'NSE_FO|123', label: 'Test option CE', target: start, confirmedAt: start + 123000, quotePrice: 108, buyAbove: 106, stop: 98, targets: [116, 126, 136, 146], strength: 'Strong', source: 'Client-observed live quote' }],
     patterns: [{ time: start, pattern: { name: 'Pin bar', bias: 'Bullish', primary: true, reason: 'Rejection' }, next1: null, next3: null, next5: null, next10: null }],
   };
   const bytes = await makeTodayWorkbook(data);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(bytes));
-  assert.deepEqual(wb.worksheets.map(x => x.name), ['Today summary', 'Candles 5m', 'Forecasts', 'Paper trades', 'Patterns', 'Pattern snapshots']);
+  assert.deepEqual(wb.worksheets.map(x => x.name), ['Today summary', 'Candles 5m', 'Forecasts', 'Paper trades', 'Buy moments', 'Patterns', 'Pattern snapshots']);
   assert.equal(wb.getWorksheet('Today summary').getCell('B19').value, 1);
+  assert.equal(wb.getWorksheet('Today summary').getCell('B27').value, 1);
   assert.equal(wb.getWorksheet('Today summary').getImages().length, 1);
   assert.equal(wb.getWorksheet('Candles 5m').getCell('C2').value, 105);
   assert.equal(wb.getWorksheet('Paper trades').getCell('K2').value, 5);
+  assert.equal(wb.getWorksheet('Buy moments').getCell('A2').value.toISOString().slice(11, 19), '09:17:03');
+  assert.equal(wb.getWorksheet('Buy moments').getColumn(1).numFmt, 'dd mmm yyyy hh:mm:ss');
+  assert.equal(wb.getWorksheet('Buy moments').getCell('E2').value, 108);
+  assert.equal(wb.getWorksheet('Buy moments').getCell('F2').value, 106);
+  assert.equal(wb.getWorksheet('Buy moments').getCell('G2').value, 2);
+  assert.equal(wb.getWorksheet('Buy moments').getCell('O2').value, 'No order placed');
   assert.equal(wb.getWorksheet('Patterns').getCell('B2').value, 'Pin bar');
   assert.equal(wb.getWorksheet('Patterns').getCell('L2').value, 'Rejection');
   assert.match(wb.getWorksheet('Patterns').getCell('M2').value, /pending/);
