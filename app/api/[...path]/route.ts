@@ -7,6 +7,7 @@ import { record,records,put,remove,saveCandles,audit,db,updateTrade } from '../.
 import { snapshot,dataset,refresh,saveValidation,settleTrades,type Mode,type SavedForecast } from '../../../lib/service';
 import { validateCandles,walkForward,aggregate,analyze,evaluate,defaultRisk,day,MINUTE,FIVE,demoCandles,type Risk,type Trade } from '../../../lib/market';
 import { loadTodayReport, makeTodayWorkbook } from '../../../lib/today-report';
+import { buildBigMove } from '../../../lib/big-move';
 import { z } from 'zod';
 export const dynamic='force-dynamic';
 export const maxDuration=300;
@@ -18,6 +19,11 @@ async function handle(req:Request){let owner='';try{
   if(req.method!=='GET'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin requests required.'},403);
   if(Number(req.headers.get('content-length')||0)>12_000_000)return json({error:'Import exceeds 12 MB.'},413);
   if(path==='snapshot'){await put('users',owner,owner,{id:owner,displayName:user.displayName});return json(await snapshot(owner,mode));}
+  if(path==='big-move'&&req.method==='GET'){
+    const data=await dataset(owner,mode),metadata=await record<{instrument:string;instrumentType?:string;expiry?:number|null}>('indicator_values',owner,`${owner}:dataset`);
+    if(mode!=='real'||metadata?.instrument!==data.instrument||metadata.expiry&&metadata.expiry<=Date.now())return json({instrument:data.instrument,reason:'Select an active NSE call or put option.',basis:null,validation:null});
+    return json(buildBigMove(data.instrument,metadata.instrumentType,data.minutes));
+  }
   if(path==='broker/status')return json(await connectionStatus(owner));
   if(path==='stream/events'&&req.method==='GET')return await openEventStream(owner,req);
   if(path==='broker/connect'){

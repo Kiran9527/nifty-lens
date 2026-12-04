@@ -37,6 +37,11 @@ try{
   if(snapshot.status!==200)throw new Error(`Demo snapshot returned ${snapshot.status}: ${await snapshot.text()}`);
   const data=await snapshot.json();
   assert.equal(data.source,'DEMO');
+  const bigMove=await fetch(`${base}/api/big-move?mode=demo`,{headers:{Cookie:cookie.split(';')[0]}});
+  assert.equal(bigMove.status,200);
+  const bigMoveData=await bigMove.json();
+  assert.equal(bigMoveData.basis,null);
+  assert.match(bigMoveData.reason,/option/);
   const report=await fetch(`${base}/api/report/today`,{headers:{Cookie:cookie.split(';')[0]}});
   assert.equal(report.status,200,`Today report returned ${report.status}: ${report.ok?'':await report.text()}`);
   assert.match(report.headers.get('content-type')||'',/spreadsheetml/);

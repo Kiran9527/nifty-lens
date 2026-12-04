@@ -133,6 +133,27 @@ h2 { font-size: 15px; letter-spacing: 0; color: #253044; }
 .entry-levels-values>div+div { border-color: #e3e6ed; }
 .entry-levels-values span, .entry-levels small { color: #7b8797; font-size: 12px; }
 .entry-levels-values strong { font-size: 20px; }
+.big-move-card { grid-column: 1 / -1; margin: 0 16px 12px; padding: 12px; border: 1px solid #e0e7e4; border-radius: 8px; background: #fbfdfc; color: #344054; }
+.big-move-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.big-move-status { flex: none; padding: 3px 7px; border-radius: 4px; background: #f0f2f4; color: #788391; font-size: 10px; font-weight: 700; }
+.big-move-status.watch { background: #fff3df; color: #ab680e; }
+.big-move-status.breakout-confirmed { background: #e3f5ed; color: #07845f; }
+.big-move-status.invalidated { background: #fdebed; color: #d34152; }
+.big-move-window, .big-move-reason { color: #788596; font-size: 11px; }
+.big-move-window { margin-top: 4px; }
+.big-move-reason { margin: 6px 0 10px; }
+.big-move-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.big-move-grid>div { min-width: 0; padding: 7px 9px; border: 1px solid #e8eceb; border-radius: 5px; background: #fff; }
+.big-move-grid span, .big-move-targets span { display: block; color: #798596; font-size: 10px; }
+.big-move-grid strong { display: block; margin-top: 3px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.big-move-targets { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; margin-top: 8px; }
+.big-move-targets>div { min-width: 0; padding: 6px; border-top: 1px solid #e3e9e6; }
+.big-move-targets b, .big-move-targets small { display: block; font-size: 11px; font-variant-numeric: tabular-nums; }
+.big-move-targets small { color: #8490a0; font-size: 10px; }
+.big-move-details { margin-top: 8px; font-size: 11px; color: #788596; }
+.big-move-details summary { cursor: pointer; color: #5d6a7a; }
+.big-move-details p { margin-top: 6px; }
+@media (max-width: 420px) { .big-move-targets { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 .decision-box { margin: 2px 16px 0; background: #f8f6fe; border-color: #e7def8; }
 .decision-box>div>span { color: #77679b; }
 .decision-box strong { color: #6042b0; }
