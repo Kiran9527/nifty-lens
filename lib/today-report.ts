@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { zlibSync } from 'fflate';
-import { aggregate, atr, bookPatternMove, bookPatternOccurrences, day, entryLevels, IST, type Candle, type Outcome, type Pattern, type Trade } from './market';
+import { aggregate, atr, bookPatternMove, bookPatternOccurrences, bookPatternSpan, day, entryLevels, IST, round, type Candle, type Outcome, type Pattern, type Trade } from './market';
 import { db, loadCandles, record } from './store';
 import type { SavedForecast } from './service';
 
@@ -17,7 +17,7 @@ export function istDayBounds(now = Date.now()) {
 type TodayData = {
   date: string; generatedAt: number; label: string; instrument: string; source: string;
   minutes: Candle[]; candles: Candle[]; forecasts: { forecast: SavedForecast; result: Outcome | null }[];
-  trades: Trade[]; patterns: { time: number; pattern: Pattern; next5: number | null; next10: number | null }[];
+  trades: Trade[]; patterns: { time: number; pattern: Pattern; next1: number | null; next3: number | null; next5: number | null; next10: number | null }[];
   levels: ReturnType<typeof entryLevels>;
 };
 
@@ -37,15 +37,25 @@ export async function loadTodayReport(owner: string, now = Date.now()): Promise<
   const tradeRows = await db().prepare("SELECT payload FROM paper_trades WHERE owner=? AND json_extract(payload,'$.source')='real' AND json_extract(payload,'$.openedAt')>=? AND json_extract(payload,'$.openedAt')<? ORDER BY json_extract(payload,'$.openedAt')").bind(owner, start, end).all<{ payload: string }>();
   const patterns = bookPatternOccurrences(candles, 5).flatMap(event => event.patterns.map(pattern => {
     const index = candles.findIndex(c => c.time === event.time);
-    const next5 = bookPatternMove(candles, index, 5, 5, pattern.bias);
-    const next10 = bookPatternMove(candles, index, 10, 5, pattern.bias);
-    return { time: event.time, pattern, next5: next5.points, next10: next10.points };
+    return { time: event.time, pattern, next1: bookPatternMove(candles, index, 1, 5, pattern.bias).points, next3: bookPatternMove(candles, index, 3, 5, pattern.bias).points, next5: bookPatternMove(candles, index, 5, 5, pattern.bias).points, next10: bookPatternMove(candles, index, 10, 5, pattern.bias).points };
   }));
   return { date, generatedAt: now, label: selected?.label || 'No selected instrument', instrument, source: selected?.provider || 'Unavailable', minutes, candles, forecasts: forecasts.map(forecast => ({ forecast, result: results.get(forecast.id) || null })), trades: tradeRows.results.map(row => JSON.parse(row.payload) as Trade), patterns, levels };
 }
 
 const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B3440' } } as const;
 const green = 'FF137C5B', red = 'FFC64558';
+type PatternEvent = TodayData['patterns'][number];
+export function patternReadout(event: PatternEvent, candles: Candle[]) {
+  const index = candles.findIndex(c => c.time === event.time);
+  if (index < 0) return { high: null, low: null, scenario: 'Pattern candle unavailable.', observed: 'Outcome unavailable.' };
+  const span = bookPatternSpan(event.pattern.name);
+  const group = candles.slice(Math.max(0, index - span + 1), index + 1);
+  const high = round(Math.max(...group.map(c => c.high))), low = round(Math.min(...group.map(c => c.low)));
+  const bias = event.pattern.bias;
+  const scenario = bias === 'Bullish' ? `At detection, bullish watch: a later 5m close above ${high} supports upward follow-through; a close below ${low} invalidates the pattern.` : bias === 'Bearish' ? `At detection, bearish watch: a later 5m close below ${low} supports downward follow-through; a close above ${high} invalidates the pattern.` : `At detection, neutral pattern: wait for a 5m close above ${high} or below ${low} to establish direction.`;
+  const observed = event.next5 == null ? 'Five-candle outcome pending; only completed later candles appear in the snapshot.' : `Five completed candles later, close moved ${event.next5 >= 0 ? '+' : ''}${event.next5.toFixed(2)} points from the pattern close (${round(candles[index].close)} to ${round(candles[index + 5].close)}). ${bias === 'Neutral' ? 'The shape had no directional bias.' : event.next5 === 0 ? 'Price finished unchanged.' : (event.next5 > 0 ? 'Bullish' : 'Bearish') === bias ? 'Movement matched the pattern bias.' : 'Movement went against the pattern bias.'}`;
+  return { high, low, scenario, observed };
+}
 function sheet(workbook: ExcelJS.Workbook, name: string, headers: string[], widths: number[]) {
   const ws = workbook.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1, showGridLines: false }] });
   ws.columns = headers.map((header, i) => ({ header, key: String(i), width: widths[i] || 17 }));
@@ -82,6 +92,7 @@ export async function makeTodayWorkbook(data: TodayData): Promise<Uint8Array> {
     ['Direction sample', directional.length], ['Mean high error (points)', mean(settled.map(x => x.result!.highError))],
     ['Mean low error (points)', mean(settled.map(x => x.result!.lowError))],
     ['Paper entries', data.trades.length], ['Closed paper trades', closed.length], ['Realized paper P&L (INR)', closed.reduce((sum, t) => sum + (t.pnl || 0), 0)],
+    ['Detected pattern occurrences', data.patterns.length],
   ];
   metrics.forEach(([label, value], i) => { const r = i + 4; summary.getCell(`A${r}`).value = label; summary.getCell(`B${r}`).value = value ?? 'Unavailable'; summary.getCell(`A${r}`).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF4B6570' } }; summary.getCell(`B${r}`).font = { name: 'Arial', size: 10, color: { argb: 'FF173642' } }; });
   summary.getCell('B19').numFmt = '0.0%';
@@ -92,8 +103,9 @@ export async function makeTodayWorkbook(data: TodayData): Promise<Uint8Array> {
   summary.getCell('D8').value = 'Accuracy uses settled live early forecasts only.';
   summary.getCell('D9').value = 'Uncertain forecasts are excluded from direction accuracy.';
   summary.getCell('D10').value = 'Entries and P&L are simulated paper trades across instruments.';
-  summary.getCell('D11').value = 'Patterns use completed 5m candles; future moves remain blank until measured.';
-  if (!data.minutes.length) summary.getCell('D12').value = 'No completed candles saved for this instrument today.';
+  summary.getCell('D11').value = 'Pattern snapshots show completed 5m candles; future moves stay blank until measured.';
+  summary.getCell('D12').value = 'Pattern scenarios are conditional; observed moves do not predict future candles.';
+  if (!data.minutes.length) summary.getCell('D13').value = 'No completed candles saved for this instrument today.';
   if (data.candles.length) { summary.getCell('D13').value = 'Today’s completed five minute candlesticks'; summary.getCell('D13').font = { name: 'Arial', bold: true, color: { argb: 'FF173642' } }; const png = candlePng(data.candles); const imageId = wb.addImage({ base64: Buffer.from(png).toString('base64'), extension: 'png' }); summary.addImage(imageId, { tl: { col: 3, row: 13 }, ext: { width: 900, height: 360 } }); }
   const cs = sheet(wb, 'Candles 5m', ['Time IST', 'Open', 'High', 'Low', 'Close', 'Volume'], [24, 17, 17, 17, 17, 17]);
   for (const c of data.candles) row(cs, [dateTime(c.time), c.open, c.high, c.low, c.close, num(c.volume)]);
@@ -101,14 +113,36 @@ export async function makeTodayWorkbook(data: TodayData): Promise<Uint8Array> {
   for (const { forecast: f, result: r } of data.forecasts) row(fs, [dateTime(f.target), f.direction, f.high, r?.actualHigh ?? null, r?.highError ?? null, f.low, r?.actualLow ?? null, r?.lowError ?? null, r?.actualDirection ?? null, f.decision?.signal || 'WAIT', f.strategy, r ? 'Settled' : 'Awaiting result']);
   const ts = sheet(wb, 'Paper trades', ['Opened IST', 'Instrument', 'Side', 'Quantity', 'Entry', 'Stop', 'Target', 'Status', 'Exit', 'Closed IST', 'Net P&L INR', 'Reason'], [24, 34, 12, 12, 16, 16, 16, 14, 16, 24, 18, 38]);
   for (const t of data.trades) { const r = row(ts, [dateTime(t.openedAt), t.instrument, t.side, t.quantity, t.entry, t.stop, t.target, t.status, t.exit ?? null, t.closedAt ? dateTime(t.closedAt) : null, t.pnl ?? null, t.reason || null]); r.getCell(3).font = { color: { argb: t.side === 'BUY' ? green : red } }; }
-  const ps = sheet(wb, 'Patterns', ['Detected IST', 'Pattern', 'Bias', 'Primary', 'Next 5 close move (pts)', 'Next 10 close move (pts)', 'Reason'], [24, 29, 16, 12, 25, 25, 75]);
-  for (const { time, pattern, next5, next10 } of data.patterns) row(ps, [dateTime(time), pattern.name, pattern.bias, pattern.primary ? 'Yes' : 'No', next5, next10, pattern.reason]);
+  const ps = sheet(wb, 'Patterns', ['Detected IST', 'Pattern', 'Bias', 'Primary', 'Pattern high', 'Pattern low', 'Next 1 close move', 'Next 3 close move', 'Next 5 close move', 'Next 10 close move', 'Outcome', 'Why detected', 'What happened', 'Next movement to watch', 'Chart'], [24, 29, 16, 12, 18, 18, 23, 23, 23, 24, 16, 75, 88, 105, 18]);
+  const ss = wb.addWorksheet('Pattern snapshots', { views: [{ showGridLines: false }] });
+  ss.columns = [{ width: 35 }, { width: 22 }, { width: 24 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }];
+  ss.getCell('A1').value = 'Pattern snapshots · selected instrument · completed five minute candles';
+  ss.getCell('A1').font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF173642' } };
+  ss.getCell('A2').value = 'Red box = pattern candles. Line and arrow = measured five-candle move. Later candles are shown only after completion.';
+  for (const [i, event] of data.patterns.entries()) {
+    const { time, pattern, next1, next3, next5, next10 } = event;
+    const readout = patternReadout(event, data.candles);
+    const result = next5 == null ? 'Pending' : next5 === 0 ? 'Flat' : (next5 > 0 ? 'Bullish' : 'Bearish') === pattern.bias ? 'Matched bias' : 'Against bias';
+    const r = row(ps, [dateTime(time), pattern.name, pattern.bias, pattern.primary ? 'Yes' : 'No', readout.high, readout.low, next1, next3, next5, next10, result, pattern.reason, readout.observed, readout.scenario, 'View snapshot']);
+    const block = 4 + i * 19;
+    r.getCell(15).value = { text: 'View snapshot', hyperlink: `#'Pattern snapshots'!A${block}` };
+    r.getCell(15).font = { name: 'Arial', size: 10, underline: true, color: { argb: 'FF12678A' } };
+    ss.getCell(`A${block}`).value = `${dateTime(time)} · ${pattern.name}`;
+    ss.getCell(`A${block}`).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF173642' } };
+    ss.getCell(`C${block}`).value = `${pattern.bias} · ${result}`;
+    ss.getCell(`D${block}`).value = next5 == null ? 'Next 5: pending' : `Next 5: ${next5 >= 0 ? '+' : ''}${next5.toFixed(2)} pts`;
+    ss.getCell(`A${block + 1}`).value = pattern.reason;
+    const index = data.candles.findIndex(c => c.time === time), from = Math.max(0, index - 9), window = data.candles.slice(from, Math.min(data.candles.length, index + 6));
+    const png = candlePng(window, { width: 720, height: 240, focusIndex: index - from, span: bookPatternSpan(pattern.name), measuredNext5: next5 != null });
+    const imageId = wb.addImage({ base64: Buffer.from(png).toString('base64'), extension: 'png' });
+    ss.addImage(imageId, { tl: { col: 0, row: block + 1 }, ext: { width: 720, height: 240 } });
+  }
   const bytes = await wb.xlsx.writeBuffer();
   return new Uint8Array(bytes);
 }
 
-function candlePng(candles: Candle[]): Uint8Array {
-  const width = 900, height = 360, left = 20, right = 20, top = 18, bottom = 28;
+function candlePng(candles: Candle[], options: { width?: number; height?: number; focusIndex?: number; span?: number; measuredNext5?: boolean } = {}): Uint8Array {
+  const width = options.width || 900, height = options.height || 360, left = 20, right = 20, top = 18, bottom = 28;
   const pixels = new Uint8Array(width * height * 4);
   for (let i = 0; i < pixels.length; i += 4) { pixels[i] = 250; pixels[i + 1] = 252; pixels[i + 2] = 253; pixels[i + 3] = 255; }
   const set = (x: number, y: number, color: [number, number, number]) => { if (x < 0 || x >= width || y < 0 || y >= height) return; const i = (y * width + x) * 4; pixels[i] = color[0]; pixels[i + 1] = color[1]; pixels[i + 2] = color[2]; };
@@ -118,6 +152,19 @@ function candlePng(candles: Candle[]): Uint8Array {
   for (let j = 0; j <= 4; j++) { const yy = Math.round(top + j * (height - top - bottom) / 4); line(left, yy, width - right, yy, [221, 230, 233]); }
   const step = (width - left - right) / candles.length, body = Math.max(2, Math.min(10, Math.floor(step * .62)));
   candles.forEach((c, i) => { const x = Math.round(left + step * (i + .5)), color: [number, number, number] = c.close >= c.open ? [24, 160, 115] : [218, 75, 91]; line(x, y(c.high), x, y(c.low), color); const a = y(Math.max(c.open, c.close)), b = y(Math.min(c.open, c.close)); for (let xx = x - Math.floor(body / 2); xx <= x + Math.floor(body / 2); xx++) line(xx, a, xx, Math.max(a + 1, b), color); });
+  if (options.focusIndex != null && candles[options.focusIndex]) {
+    const focus = options.focusIndex, first = Math.max(0, focus - (options.span || 1) + 1);
+    const group = candles.slice(first, focus + 1), x1 = Math.max(left, Math.round(left + step * first + step * .08)), x2 = Math.min(width - right, Math.round(left + step * (focus + 1) - step * .08));
+    const y1 = Math.max(2, y(Math.max(...group.map(c => c.high))) - 8), y2 = Math.min(height - 2, y(Math.min(...group.map(c => c.low))) + 8);
+    line(x1, y1, x2, y1, [225, 67, 78]); line(x1, y2, x2, y2, [225, 67, 78]); line(x1, y1, x1, y2, [225, 67, 78]); line(x2, y1, x2, y2, [225, 67, 78]);
+    const divider = Math.round(left + step * (focus + 1));
+    for (let yy = top; yy < height - bottom; yy += 6) line(divider, yy, divider, Math.min(yy + 2, height - bottom), [112, 139, 150]);
+    if (options.measuredNext5 && candles[focus + 5]) {
+      const end = candles[focus + 5], ax = Math.round(left + step * (focus + .5)), bx = Math.round(left + step * (focus + 5.5));
+      const ay = y(candles[focus].close), by = y(end.close), color: [number, number, number] = end.close >= candles[focus].close ? [21, 145, 105] : [204, 62, 76];
+      line(ax + 8, ay, bx - 8, by, color); line(bx - 8, by, bx - 16, by - 5, color); line(bx - 8, by, bx - 16, by + 5, color);
+    }
+  }
   const raw = new Uint8Array(height * (width * 4 + 1));
   for (let yy = 0; yy < height; yy++) raw.set(pixels.subarray(yy * width * 4, (yy + 1) * width * 4), yy * (width * 4 + 1) + 1);
   const be = (n: number) => new Uint8Array([n >>> 24, n >>> 16, n >>> 8, n]);
