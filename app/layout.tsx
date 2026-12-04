@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./pattern-review.css";
+import "./clean-ui.css";
 
 export const metadata: Metadata = {
   title: "Nifty Lens · Candle Research",
