@@ -37,7 +37,12 @@ try{
   if(snapshot.status!==200)throw new Error(`Demo snapshot returned ${snapshot.status}: ${await snapshot.text()}`);
   const data=await snapshot.json();
   assert.equal(data.source,'DEMO');
-  console.log('Vercel smoke passed: guarded API, owner login, Turso-backed demo snapshot.');
+  const report=await fetch(`${base}/api/report/today`,{headers:{Cookie:cookie.split(';')[0]}});
+  assert.equal(report.status,200,`Today report returned ${report.status}: ${report.ok?'':await report.text()}`);
+  assert.match(report.headers.get('content-type')||'',/spreadsheetml/);
+  const bytes=new Uint8Array(await report.arrayBuffer());
+  assert.equal(String.fromCharCode(...bytes.slice(0,2)),'PK');
+  console.log('Vercel smoke passed: guarded API, owner login, Turso-backed demo snapshot and Excel report.');
 }finally{
   child.kill();
 }
